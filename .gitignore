@@ -1,0 +1,8 @@
+node_modules/
+dist/
+out/
+cache/
+contracts/lib/
+.env
+.env.*
+keys/

@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { mnemonicToAccount } from 'viem/accounts';
+import {
+  decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeEventTopics, encodeFunctionResult,
+  keccak256, zeroAddress,
+} from 'viem';
+import { accountAbi, factoryAbi, lensAbi } from '../dist/contracts.js';
+import { Rpc } from '../dist/rpc.js';
+
+const BIN = fileURLToPath(new URL('../dist/server.js', import.meta.url));
+const publicFixture = mnemonicToAccount('test test test test test test test test test test test junk', { addressIndex: 2 });
+const agent = publicFixture.address;
+const owner = '0x0000000000000000000000000000000000000001';
+const lens = '0x0000000000000000000000000000000000000002';
+const factory = '0x0000000000000000000000000000000000000003';
+const account = '0x0000000000000000000000000000000000000004';
+const stock = '0x0000000000000000000000000000000000000005';
+const ref = '0x' + '0a'.repeat(32);
+const hash = '0x' + '0b'.repeat(32);
+const noop = '0x00000000';
+const rules = {
+  maxDailyLossUsdg: 100_000_000n, maxPerTradeUsdg: 500_000_000n, maxOpenCostBasisUsdg: 1_000_000_000n,
+  maxConsecutiveLosses: 0, maxTradesPerSession: 0, cooldownSec: 0, maxFeedAgeSec: 90_000,
+  maxSlippageBps: 200, requireLiveFeed: false, blockOutsideMintWindow: false,
+};
+const state = {
+  exists: true, sealed_: true, halted: false, sessionBroken: false, sessionId: 1n, unlockAt: 5000n,
+  sealedFeedSeq: 1n, cooldownUntil: 0n, bondToken: zeroAddress, bondAmount: 0n, rules, trackedUsdg: 500_000_000n,
+  realizedPnlUsdg: 0n, unrealizedLossUsdg: 0n, effectiveTotalLossUsdg: 0n, sessionTradeCount: 0, consecutiveLosses: 0,
+  agent, positions: [], unavailable: [],
+};
+const gates = {
+  paused: false, oraclePaused: false, blocked: false, registrySkipped: true, outsideWindow: false,
+  feedRequiredOrStale: false, agentNeedsLiveFeed: false, answer: 100n * 10n ** 8n, age: 0n,
+};
+const pool = {
+  stock, venue: 0, pool: owner, key: { currency0: zeroAddress, currency1: zeroAddress, fee: 0, tickSpacing: 0, hooks: zeroAddress },
+};
+const nominal = 10n ** 18n;
+
+async function listen(handler) {
+  const families = [];
+  const server = createServer((req, res) => {
+    families.push(req.socket.remoteFamily);
+    let payload = '';
+    req.on('data', (part) => { payload += part; });
+    req.on('end', () => {
+      const { id, method, params } = JSON.parse(payload);
+      const reply = handler(method, params);
+      res.setHeader('content-type', 'application/json');
+      res.writeHead(reply.httpStatus ?? 200);
+      res.end(JSON.stringify({ jsonrpc: '2.0', id, ...reply }));
+    });
+  });
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+  return { server, families, url: 'http://localhost:' + server.address().port };
+}
+
+function eventFor(side, txHash) {
+  const eventName = side === 'buy' ? 'BuyExecuted' : 'SellExecuted';
+  const item = accountAbi.find((entry) => entry.type === 'event' && entry.name === eventName);
+  return {
+    transactionHash: txHash, blockNumber: '0x11', status: '0x1',
+    logs: [{
+      address: account, logIndex: '0x1',
+      topics: encodeEventTopics({ abi: accountAbi, eventName, args: { sessionId: 1n, caller: agent, stock } }),
+      data: encodeAbiParameters(item.inputs.filter((input) => !input.indexed), side === 'buy'
+        ? [100_000_000n, nominal, ref] : [nominal, 100_000_000n, 0n, ref]),
+    }],
+  };
+}
+
+test('IPv4 transport retries transient errors and reads through configured fallback', async () => {
+  let attempts = 0;
+  const target = await listen(() => ++attempts === 1 ? { httpStatus: 429 } : { result: '0x1237' });
+  try {
+    const dead = new URL('http://[::1]:' + target.server.address().port);
+    const rpc = new Rpc([dead, new URL(target.url)]);
+    assert.equal(await rpc.request('eth_chainId'), '0x1237');
+    assert.equal(attempts, 2);
+    assert.deepEqual(target.families, ['IPv4', 'IPv4']);
+  } finally { target.server.closeAllConnections(); target.server.close(); }
+});
+
+test('stdio tools keep the fixture key private across results, errors, and journal writes', async () => {
+  const temp = await mkdtemp(join(tmpdir(), 'lockout-protocol-'));
+  const key = '0x' + Buffer.from(publicFixture.getHdKey().privateKey).toString('hex');
+  const keyFile = join(temp, 'agent.key');
+  const logFile = join(temp, 'transactions.jsonl');
+  await writeFile(keyFile, key + '\n', { mode: 0o600 });
+
+  let mode = 'pass';
+  let side = 'buy';
+  let sent = 0;
+  let receipt = null;
+  const nonces = [];
+  const target = await listen((method, params) => {
+    if (mode === 'offline') return { error: { code: -32603, message: key, data: key } };
+    if (method === 'eth_chainId') return { result: mode === 'wrong-chain' ? '0x1' : '0x1237' };
+    if (method === 'eth_getBlockByNumber') return { result: { number: '0x10', timestamp: '0x1', hash } };
+    if (method === 'eth_simulateV1') {
+      assert.equal(params[0].blockStateCalls[0].blockOverrides.time, '0x1');
+      return { result: [{ calls: [eventFor('sell', hash)] }] };
+    }
+    if (method === 'eth_estimateGas') return { result: '0x10000' };
+    if (method === 'eth_gasPrice') return { result: '0x1' };
+    if (method === 'eth_getBalance') return { result: '0x1000000000' };
+    if (method === 'eth_getTransactionCount') {
+      nonces.push(params[1]);
+      return { result: '0x' + sent.toString(16) };
+    }
+    if (method === 'eth_sendRawTransaction') {
+      sent++;
+      const txHash = keccak256(params[0]);
+      receipt = eventFor(side, txHash);
+      if (mode === 'reject') Object.assign(receipt, { status: '0x0', logs: [] });
+      return { result: txHash };
+    }
+    if (method === 'eth_getTransactionReceipt') return { result: receipt };
+    const [{ to, data }] = params;
+    const abi = isEqual(to, lens) ? lensAbi : isEqual(to, factory) ? factoryAbi : accountAbi;
+    const { functionName, args } = decodeFunctionData({ abi, data });
+    const rejection = encodeErrorResult({ abi: accountAbi, errorName: 'OverPerTradeCap' });
+    let result;
+    switch (functionName) {
+      case 'isAccount': result = mode !== 'unknown'; break;
+      case 'factory': result = factory; break;
+      case 'accountState': result = { ...state, agent: mode === 'revoked' ? zeroAddress : agent }; break;
+      case 'markets': result = [{ stock, feed: stock, poolRefs: [ref], gates, agentCanBuy: true, agentCanSell: true }]; break;
+      case 'mintWindow': result = [false, 3000n]; break;
+      case 'chainGates': result = gates; break;
+      case 'poolRefsOf': result = [ref]; break;
+      case 'pools': result = pool; break;
+      case 'owner': result = owner; break;
+      case 'agent': result = mode === 'revoked' ? zeroAddress : agent; break;
+      case 'halted': result = false; break;
+      case 'previewBuy': result = mode === 'reject' ? [1, 11, rejection, 0, 0n] : [0, 0, noop, 0, nominal]; break;
+      case 'previewSell': result = [0, 0, noop, 100_000_000n, 0n]; break;
+      case 'simulateBuy':
+        return { error: { code: 3, data: mode === 'reject'
+          ? encodeErrorResult({ abi: accountAbi, errorName: 'GateRevert', args: [11, rejection] })
+          : encodeErrorResult({ abi: accountAbi, errorName: 'BuyPreview', args: [nominal, 100_000_000n, 0] }) } };
+      case 'simulateSell':
+        return { error: { code: 3, data: encodeErrorResult({ abi: accountAbi, errorName: 'SellPreview', args: [100_000_000n, 0n] }) } };
+      default: return { error: { code: -32601, message: key } };
+    }
+    return { result: encodeFunctionResult({ abi, functionName, args, result }) };
+  });
+
+  const isEqual = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const outputs = [];
+  class RecordingTransport extends StdioClientTransport {
+    async start() {
+      await super.start();
+      this._process.stdout.on('data', (chunk) => outputs.push(String(chunk)));
+    }
+  }
+  const transport = new RecordingTransport({
+    command: process.execPath, args: [BIN], stderr: 'pipe',
+    env: {
+      LOCKOUT_RPC_URL: target.url, LOCKOUT_FACTORY: factory, LOCKOUT_LENS: lens, LOCKOUT_ACCOUNT: account,
+      LOCKOUT_AGENT_KEY_FILE: keyFile, LOCKOUT_TX_JOURNAL: logFile,
+    },
+  });
+  const stderr = transport.stderr;
+  stderr?.on('data', (chunk) => outputs.push(String(chunk)));
+  const cli = new Client({ name: 'protocol-client', version: '0.1.0' });
+  const input = {
+    account_status: {}, markets: {}, quote: { stock, side: 'buy', amount: '100.0' },
+    preview_buy: { stock, usdgIn: '100.0' }, preview_sell: { stock, sharesIn: '1.0' },
+    buy: { stock, usdgIn: '100.0' }, sell: { stock, sharesIn: '1.0' },
+  };
+  async function call(name) {
+    const result = await cli.callTool({ name, arguments: input[name] });
+    outputs.push(JSON.stringify(result));
+    return result;
+  }
+  try {
+    await cli.connect(transport);
+    assert.deepEqual((await cli.listTools()).tools.map((tool) => tool.name).sort(), Object.keys(input).sort());
+    for (const name of Object.keys(input)) {
+      if (name === 'sell') side = 'sell';
+      const result = await call(name);
+      assert(!result.isError, name + ' should succeed');
+      assert(result.structuredContent);
+    }
+    mode = 'reject';
+    side = 'buy';
+    const rejected = await call('buy');
+    assert(!rejected.isError);
+    assert.equal(rejected.structuredContent.gateIndex, 11);
+    assert.equal(rejected.structuredContent.txStatus, 0);
+    assert(rejected.structuredContent.predictionMatched);
+    mode = 'revoked';
+    assert((await call('buy')).isError);
+    assert((await call('sell')).isError);
+    mode = 'wrong-chain';
+    for (const name of Object.keys(input)) assert((await call(name)).isError);
+    mode = 'unknown';
+    assert((await call('account_status')).isError);
+    mode = 'offline';
+    for (const name of Object.keys(input)) assert((await call(name)).isError);
+
+    mode = 'pass';
+    const partial = await cli.callTool({ name: 'quote', arguments: { stock, side: 'sell', amount: '1.5' } });
+    outputs.push(JSON.stringify(partial));
+    assert(!partial.isError);
+    assert.equal(partial.structuredContent.pools[0].sharesPaid, String(nominal));
+
+    assert.equal(sent, 3);
+    assert(nonces.every((tag) => tag === 'pending'));
+    const journal = await readFile(logFile, 'utf8');
+    outputs.push(journal);
+    assert.equal(journal.trim().split('\n').length, 6);
+    assert.equal(JSON.parse(journal.trim().split('\n').at(-1)).txStatus, 0);
+    assert(!outputs.join('').toLowerCase().includes(key.slice(2).toLowerCase()), 'private fixture must never be emitted');
+    assert(target.families.every((family) => family === 'IPv4'));
+  } finally {
+    await cli.close();
+    target.server.closeAllConnections();
+    target.server.close();
+    await rm(temp, { recursive: true, force: true });
+  }
+});

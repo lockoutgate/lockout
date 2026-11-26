@@ -1,0 +1,779 @@
+[
+  {
+    "type": "constructor",
+    "inputs": [
+      {
+        "name": "factory_",
+        "type": "address",
+        "internalType": "contract LockoutFactory"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "accountState",
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "result",
+        "type": "tuple",
+        "internalType": "struct LockoutLens.State",
+        "components": [
+          {
+            "name": "exists",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "sealed_",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "halted",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "sessionBroken",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "sessionId",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "unlockAt",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "sealedFeedSeq",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "cooldownUntil",
+            "type": "uint64",
+            "internalType": "uint64"
+          },
+          {
+            "name": "rules",
+            "type": "tuple",
+            "internalType": "struct Rules",
+            "components": [
+              {
+                "name": "maxDailyLossUsdg",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "maxPerTradeUsdg",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "maxOpenCostBasisUsdg",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "maxConsecutiveLosses",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "maxTradesPerSession",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "cooldownSec",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "maxFeedAgeSec",
+                "type": "uint32",
+                "internalType": "uint32"
+              },
+              {
+                "name": "maxSlippageBps",
+                "type": "uint16",
+                "internalType": "uint16"
+              },
+              {
+                "name": "requireLiveFeed",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "blockOutsideMintWindow",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ]
+          },
+          {
+            "name": "bondToken",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "bondAmount",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "trackedUsdg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "realizedPnlUsdg",
+            "type": "int256",
+            "internalType": "int256"
+          },
+          {
+            "name": "unrealizedLossUsdg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "effectiveTotalLossUsdg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "sessionTradeCount",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "consecutiveLosses",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "agent",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "positions",
+            "type": "tuple[]",
+            "internalType": "struct LockoutLens.Position[]",
+            "components": [
+              {
+                "name": "stock",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "shares",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "cost",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "markCost",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "feed",
+                "type": "address",
+                "internalType": "address"
+              },
+              {
+                "name": "answer",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "age",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "pending",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "unreconciled",
+                "type": "bool",
+                "internalType": "bool"
+              }
+            ]
+          },
+          {
+            "name": "unavailable",
+            "type": "address[]",
+            "internalType": "address[]"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "chainGates",
+    "inputs": [
+      {
+        "name": "stock",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "rules",
+        "type": "tuple",
+        "internalType": "struct Rules",
+        "components": [
+          {
+            "name": "maxDailyLossUsdg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "maxPerTradeUsdg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "maxOpenCostBasisUsdg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "maxConsecutiveLosses",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxTradesPerSession",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "cooldownSec",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxFeedAgeSec",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxSlippageBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "requireLiveFeed",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "blockOutsideMintWindow",
+            "type": "bool",
+            "internalType": "bool"
+          }
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct LockoutLens.ChainGates",
+        "components": [
+          {
+            "name": "paused",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "oraclePaused",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "blocked",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "registrySkipped",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "outsideWindow",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "feedRequiredOrStale",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "agentNeedsLiveFeed",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "answer",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "age",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "factory",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "contract LockoutFactory"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "markets",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple[]",
+        "internalType": "struct LockoutLens.Market[]",
+        "components": [
+          {
+            "name": "stock",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "feed",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "poolRefs",
+            "type": "bytes32[]",
+            "internalType": "bytes32[]"
+          },
+          {
+            "name": "gates",
+            "type": "tuple",
+            "internalType": "struct LockoutLens.ChainGates",
+            "components": [
+              {
+                "name": "paused",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "oraclePaused",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "blocked",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "registrySkipped",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "outsideWindow",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "feedRequiredOrStale",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "agentNeedsLiveFeed",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "answer",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "age",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ]
+          },
+          {
+            "name": "agentCanBuy",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "agentCanSell",
+            "type": "bool",
+            "internalType": "bool"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "markets",
+    "inputs": [
+      {
+        "name": "rules",
+        "type": "tuple",
+        "internalType": "struct Rules",
+        "components": [
+          {
+            "name": "maxDailyLossUsdg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "maxPerTradeUsdg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "maxOpenCostBasisUsdg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "maxConsecutiveLosses",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxTradesPerSession",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "cooldownSec",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxFeedAgeSec",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxSlippageBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "requireLiveFeed",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "blockOutsideMintWindow",
+            "type": "bool",
+            "internalType": "bool"
+          }
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple[]",
+        "internalType": "struct LockoutLens.Market[]",
+        "components": [
+          {
+            "name": "stock",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "feed",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "poolRefs",
+            "type": "bytes32[]",
+            "internalType": "bytes32[]"
+          },
+          {
+            "name": "gates",
+            "type": "tuple",
+            "internalType": "struct LockoutLens.ChainGates",
+            "components": [
+              {
+                "name": "paused",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "oraclePaused",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "blocked",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "registrySkipped",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "outsideWindow",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "feedRequiredOrStale",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "agentNeedsLiveFeed",
+                "type": "bool",
+                "internalType": "bool"
+              },
+              {
+                "name": "answer",
+                "type": "uint256",
+                "internalType": "uint256"
+              },
+              {
+                "name": "age",
+                "type": "uint256",
+                "internalType": "uint256"
+              }
+            ]
+          },
+          {
+            "name": "agentCanBuy",
+            "type": "bool",
+            "internalType": "bool"
+          },
+          {
+            "name": "agentCanSell",
+            "type": "bool",
+            "internalType": "bool"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "mintWindow",
+    "inputs": [
+      {
+        "name": "ts",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "outside",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "nextFlip",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "pure"
+  },
+  {
+    "type": "function",
+    "name": "previewBuy",
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "caller",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "stock",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "usdgIn",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "minOut",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "poolRef",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "verdict",
+        "type": "uint8",
+        "internalType": "enum LockoutLens.BuyVerdict"
+      },
+      {
+        "name": "gateIndex",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "errorSelector",
+        "type": "bytes4",
+        "internalType": "bytes4"
+      },
+      {
+        "name": "reasonCode",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "sharesOut",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "previewSell",
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "caller",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "stock",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "sharesIn",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "minOut",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "poolRef",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "verdict",
+        "type": "uint8",
+        "internalType": "enum LockoutLens.SellVerdict"
+      },
+      {
+        "name": "gateIndex",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "errorSelector",
+        "type": "bytes4",
+        "internalType": "bytes4"
+      },
+      {
+        "name": "usdgOut",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "tradePnl",
+        "type": "int256",
+        "internalType": "int256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "error",
+    "name": "UnknownAccount",
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      }
+    ]
+  }
+]

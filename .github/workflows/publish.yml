@@ -1,0 +1,97 @@
+name: Publish package
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm run build
+      - run: node --test test/*.test.mjs
+      - name: Pin npm README references
+        run: |-
+          node -e '
+          const { readFileSync, writeFileSync } = require("node:fs");
+          const { posix } = require("node:path");
+          const { GITHUB_REPOSITORY: repo, GITHUB_SHA: sha } = process.env;
+          if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "") || !/^[\da-f]{40}$/i.test(sha ?? "")) {
+            throw new Error("Missing publication repository or commit");
+          }
+          const absolute = /^(?:https?:|mailto:|#)/i;
+          function pin(target, image) {
+            if (absolute.test(target)) return target;
+            const [, name, suffix = ""] = /^([^?#]+)([?#].*)?$/.exec(target) ?? [];
+            if (!name) throw new Error("Unsupported README reference");
+            const path = decodeURIComponent(name.replace(/\\([()])/g, "$1"));
+            if (/^(?:\/|~\/|[a-z][\w+.-]*:)|[\\\x00-\x1f]/i.test(path)) throw new Error("Invalid README reference path");
+            const resolved = posix.normalize("mcp/" + path);
+            if (resolved === ".." || resolved.startsWith("../")) throw new Error("README reference leaves repository");
+            const encoded = resolved.split("/").map((part) => encodeURIComponent(part)
+              .replace(/[!\x27()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())).join("/");
+            const base = image ? `https://raw.githubusercontent.com/${repo}/${sha}` : `https://github.com/${repo}/blob/${sha}`;
+            return `${base}/${encoded}${suffix}`;
+          }
+          function pinSet(value) {
+            const separators = /[\s,]*/y;
+            const url = /\S+/y;
+            let offset = 0, rewritten = "";
+            while (offset < value.length) {
+              separators.lastIndex = offset;
+              rewritten += separators.exec(value)[0];
+              url.lastIndex = separators.lastIndex;
+              const match = url.exec(value);
+              if (!match) break;
+              const trailing = /,+$/.exec(match[0])?.[0] ?? "";
+              rewritten += pin(match[0].slice(0, match[0].length - trailing.length), true) + trailing;
+              offset = url.lastIndex;
+              if (!trailing) {
+                const comma = value.indexOf(",", offset);
+                const end = comma < 0 ? value.length : comma;
+                rewritten += value.slice(offset, end);
+                offset = end;
+              }
+            }
+            return rewritten;
+          }
+          const tags = /<[a-z][\w:-]*(?:\s+(?:[^\x22\x27<>]|"[^"]*"|\x27[^\x27]*\x27)*)?>/gi;
+          const attributes = /(\s+)([\w:-]+)(\s*=\s*)(?:(["\x27])([\s\S]*?)\4|([^\s>]+))/g;
+          let readme = readFileSync("README.md", "utf8").replace(tags, (tag) => tag.replace(attributes,
+            (whole, space, attribute, equals, quote, quoted, bare) => {
+              const name = attribute.toLowerCase();
+              if (!["src", "srcset", "href"].includes(name)) return whole;
+              const value = quoted ?? bare;
+              const pinned = name === "srcset" ? pinSet(value) : pin(value, name === "src");
+              return space + attribute + equals + (quote ?? "") + pinned + (quote ?? "");
+            }));
+          const label = String.raw`\[(?:\\.|[^\[\]\\\r\n]|\[(?:\\.|[^\[\]\\\r\n])*\])*\]`;
+          const destination = String.raw`(?:<([^>\r\n]+)>|((?:\\[()]|[^\s()<>\\]|\([^()\s]*\))+))`;
+          for (const [prefix, image] of [["!", true], ["(?<!!)", false]]) {
+            const reference = new RegExp("(" + prefix + label + String.raw`\(\s*)` + destination, "g");
+            readme = readme.replace(reference, (_whole, start, bracketed, bare) =>
+              start + (bracketed ? `<${pin(bracketed, image)}>` : pin(bare, image)));
+          }
+          for (const pattern of [/\]\(\s*<?([^\s)>]+)/g, /^ {0,3}\[[^\]\r\n]+\]:\s*<?([^\s>]+)/gm]) {
+            for (const [, target] of readme.matchAll(pattern)) {
+              if (!absolute.test(target)) throw new Error("Relative README reference remains");
+            }
+          }
+          writeFileSync("README.md", readme);
+          '
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
