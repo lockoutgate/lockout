@@ -15,6 +15,7 @@
   <a href="https://lockout.exchange/#sessions">Bench</a> ·
   <a href="https://lockout.exchange/#datasheet">Datasheet</a> ·
   <a href="https://www.npmjs.com/package/lockout-mcp">npm</a> ·
+  <a href="https://glama.ai/mcp/servers/lockoutgate/lockout">Glama</a> ·
   <a href="#verify-the-bytes">Verify the bytes</a>
 </p>
 
