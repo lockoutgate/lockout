@@ -201,7 +201,8 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 
 ## Agent tools
 
-`mcp/` is `lockout-mcp`, an MCP server over stdio that trades one account with its agent key:
+`mcp/` is `lockout-mcp`, an MCP server over stdio that trades one account with its agent key.
+Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
 
 ```sh
 claude mcp add lockout -e LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456 -e LOCKOUT_LENS=0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42 \

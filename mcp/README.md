@@ -21,6 +21,8 @@
 
 lockout-mcp puts seven tools in an agent's hands for one lockout account on Robinhood Chain, signed with the agent's own key. The owner seals the rules first: a loss limit, size caps, a bell and a $LOCKOUT bond. The agent reads them, previews each order against the account's own gates, and sends its buys and sells through the same `buy()` and `sell()` the owner uses. Every answer is read from the receipt: executed, halted by the loss latch, or reverted at a numbered gate. Nothing the server does can loosen the rules.
 
+Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
+
 ```sh
 # seven tools on one account; the key file is opened only to trade
 claude mcp add lockout -e LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456 -e LOCKOUT_LENS=0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42 \
@@ -29,7 +31,7 @@ claude mcp add lockout -e LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1
 
 ## Set up
 
-1. **Make the agent's key.** Any key that is not the owner's. The file holds one `0x`-prefixed hex line, readable only by you:
+1. **Make the agent's key.** Run `npx -y lockout-mcp init`, or use `cast` below. Use a key other than the owner's. The file holds one `0x`-prefixed hex line, readable only by you:
 
 ```sh
 cast wallet new | awk '$1 == "Private" {print $3}' > agent.key && chmod 600 agent.key

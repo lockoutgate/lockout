@@ -236,5 +236,11 @@
         "0x0000000000000000000000002e5a92f5013a64661a49312111be2e8abd33f56a"
       ]
     }
-  ]
+  ],
+  "token": {
+    "token": "0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA",
+    "initialMinBondPerDay": "766000000000000000000000",
+    "initialTokenSupply": "986725603943613330427974611",
+    "launchBlock": "124328710"
+  }
 }

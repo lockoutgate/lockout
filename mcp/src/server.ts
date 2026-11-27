@@ -10,7 +10,7 @@ import { prepare, quote, type Order } from './tools/preview.js';
 import { makeTrader } from './tools/trade.js';
 import type { Side } from './verdict.js';
 
-const server = new McpServer({ name: 'lockout-mcp', version: '0.1.0' });
+const server = new McpServer({ name: 'lockout-mcp', version: '0.2.0' });
 const trade = makeTrader();
 const stock = z.string().refine((value) => isAddress(value), 'Expected an asset address');
 const amount = z.string().max(100).describe('Integer string in raw units or decimal string in displayed units');
@@ -60,4 +60,10 @@ server.registerTool('buy', { description: 'Send an agent buy and report the on-c
 server.registerTool('sell', { description: 'Send an agent sell and report the on-chain receipt verdict.', inputSchema: sellInput },
   (input) => reply((chain) => trade(chain, 'sell', order('sell', input))));
 
-await server.connect(new StdioServerTransport());
+const command = process.argv[2];
+if (command === 'init' || command === '--help' || command === '-h') {
+  const { init } = await import('./init.js');
+  process.exitCode = init(process.argv.slice(command === 'init' ? 3 : 2));
+} else {
+  await server.connect(new StdioServerTransport());
+}
