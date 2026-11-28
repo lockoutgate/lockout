@@ -17,6 +17,7 @@
   <a href="https://www.npmjs.com/package/lockout-mcp">npm</a> ·
   <a href="https://glama.ai/mcp/servers/lockoutgate/lockout">Glama</a> ·
   <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.lockoutgate/lockout-mcp">MCP Registry</a> ·
+  <a href="https://doi.org/10.5281/zenodo.24622801">Preprint v1 (Zenodo DOI: 10.5281/zenodo.24622801)</a> ·
   <a href="#verify-the-bytes">Verify the bytes</a>
 </p>
 
