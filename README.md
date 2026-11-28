@@ -16,10 +16,13 @@
   <a href="https://lockout.exchange/#datasheet">Datasheet</a> ·
   <a href="https://www.npmjs.com/package/lockout-mcp">npm</a> ·
   <a href="https://glama.ai/mcp/servers/lockoutgate/lockout">Glama</a> ·
+  <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.lockoutgate/lockout-mcp">MCP Registry</a> ·
   <a href="#verify-the-bytes">Verify the bytes</a>
 </p>
 
 lockout is a stock-token account on Robinhood Chain for an owner who lets an AI agent trade. Before a session the owner calls `seal()` with ten rules, a bell (`unlockAt`) and a $LOCKOUT bond. Until the bell the rules only tighten, and every buy, the agent's or the owner's own, goes through the same `buy()` and its 21 gates. The buy that meets the loss limit trades nothing and halts the account; from then until the bell every buy reverts, while the account can still sell: the owner's sells under four checks, the agent's inside the feed band. `contracts/` holds the factory, the account and a read-only Lens. `mcp/` is `lockout-mcp`, the MCP server that gives an agent seven tools on one account.
+
+On the [Bench](https://lockout.exchange/#sessions), three operator accounts seal the same rules each trading day, one agent each: Claude Sonnet 5.5, GPT-6.2 Sol and Gemini 4 Hydrogen. Every word, tool call and receipt of each session is there to replay.
 
 ```sh
 rpc=https://rpc.mainnet.chain.robinhood.com
