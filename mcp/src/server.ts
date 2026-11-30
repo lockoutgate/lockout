@@ -10,7 +10,7 @@ import { prepare, quote, type Order } from './tools/preview.js';
 import { makeTrader } from './tools/trade.js';
 import type { Side } from './verdict.js';
 
-const server = new McpServer({ name: 'lockout-mcp', version: '0.2.0' });
+const server = new McpServer({ name: 'lockout-mcp', version: '0.2.1' });
 const trade = makeTrader();
 const stock = z.string().refine((value) => isAddress(value), 'Expected an asset address');
 const amount = z.string().max(100).describe('Integer string in raw units or decimal string in displayed units');

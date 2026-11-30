@@ -10,7 +10,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { mnemonicToAccount } from 'viem/accounts';
 import {
   decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeEventTopics, encodeFunctionResult,
-  keccak256, zeroAddress,
+  fromRlp, keccak256, numberToHex, parseTransaction, zeroAddress,
 } from 'viem';
 import { accountAbi, factoryAbi, lensAbi } from '../dist/contracts.js';
 import { Rpc } from '../dist/rpc.js';
@@ -90,7 +90,7 @@ test('IPv4 transport retries transient errors and reads through configured fallb
   } finally { target.server.closeAllConnections(); target.server.close(); }
 });
 
-test('stdio tools keep the fixture key private across results, errors, and journal writes', async () => {
+test('stdio tools cover rising fees, bounded submission and receipt recovery, and key privacy', async () => {
   const temp = await mkdtemp(join(tmpdir(), 'lockout-protocol-'));
   const key = '0x' + Buffer.from(publicFixture.getHdKey().privateKey).toString('hex');
   const keyFile = join(temp, 'agent.key');
@@ -101,6 +101,13 @@ test('stdio tools keep the fixture key private across results, errors, and journ
   let side = 'buy';
   let sent = 0;
   let receipt = null;
+  let signedHash, sentAt;
+  let primaryLookups = 0, fallbackLookups = 0, receiptLookups = 0, lastReceiptLookup;
+  const gasPrice = 20_000_000n;
+  const estimate = 65_536n;
+  const gas = estimate * 125n / 100n;
+  const raisedBaseFee = gasPrice * 106n / 100n;
+  const signedTxs = [];
   const nonces = [];
   const target = await listen((method, params) => {
     if (mode === 'offline') return { error: { code: -32603, message: key, data: key } };
@@ -110,9 +117,9 @@ test('stdio tools keep the fixture key private across results, errors, and journ
       assert.equal(params[0].blockStateCalls[0].blockOverrides.time, '0x1');
       return { result: [{ calls: [eventFor('sell', hash)] }] };
     }
-    if (method === 'eth_estimateGas') return { result: '0x10000' };
-    if (method === 'eth_gasPrice') return { result: '0x1' };
-    if (method === 'eth_getBalance') return { result: '0x1000000000' };
+    if (method === 'eth_estimateGas') return { result: numberToHex(estimate) };
+    if (method === 'eth_gasPrice') return { result: numberToHex(gasPrice) };
+    if (method === 'eth_getBalance') return { result: numberToHex(mode === 'low-eth' ? gas * 2n * gasPrice - 1n : 10n ** 18n) };
     if (method === 'eth_getTransactionCount') {
       nonces.push(params[1]);
       return { result: '0x' + sent.toString(16) };
@@ -120,11 +127,28 @@ test('stdio tools keep the fixture key private across results, errors, and journ
     if (method === 'eth_sendRawTransaction') {
       sent++;
       const txHash = keccak256(params[0]);
+      const signed = parseTransaction(params[0]);
+      const tip = signed.type === 'eip1559' ? fromRlp('0x' + params[0].slice(4))[2] : undefined;
+      signedTxs.push({ signed, tip });
+      signedHash = txHash;
+      sentAt = performance.now();
       receipt = eventFor(side, txHash);
       if (mode === 'reject') Object.assign(receipt, { status: '0x0', logs: [] });
+      if ((signed.maxFeePerGas ?? signed.gasPrice) < raisedBaseFee || mode === 'not-accepted' || mode === 'accepted-on-fallback') {
+        return { error: { code: -32000, message: 'max fee per gas less than block base fee ' + key } };
+      }
       return { result: txHash };
     }
-    if (method === 'eth_getTransactionReceipt') return { result: receipt };
+    if (method === 'eth_getTransactionByHash') {
+      primaryLookups++;
+      assert.equal(params[0], signedHash);
+      return { result: null };
+    }
+    if (method === 'eth_getTransactionReceipt') {
+      receiptLookups++;
+      lastReceiptLookup = performance.now();
+      return { result: mode === 'no-receipt' ? null : receipt };
+    }
     const [{ to, data }] = params;
     const abi = isEqual(to, lens) ? lensAbi : isEqual(to, factory) ? factoryAbi : accountAbi;
     const { functionName, args } = decodeFunctionData({ abi, data });
@@ -154,6 +178,12 @@ test('stdio tools keep the fixture key private across results, errors, and journ
     }
     return { result: encodeFunctionResult({ abi, functionName, args, result }) };
   });
+  const fallback = await listen((method, params) => {
+    assert.equal(method, 'eth_getTransactionByHash');
+    assert.equal(params[0], signedHash);
+    fallbackLookups++;
+    return { result: mode === 'accepted-on-fallback' ? { hash: signedHash } : null };
+  });
 
   const isEqual = (a, b) => a.toLowerCase() === b.toLowerCase();
   const outputs = [];
@@ -167,7 +197,7 @@ test('stdio tools keep the fixture key private across results, errors, and journ
     command: process.execPath, args: [BIN], stderr: 'pipe',
     env: {
       LOCKOUT_RPC_URL: target.url, LOCKOUT_FACTORY: factory, LOCKOUT_LENS: lens, LOCKOUT_ACCOUNT: account,
-      LOCKOUT_AGENT_KEY_FILE: keyFile, LOCKOUT_TX_JOURNAL: logFile,
+      LOCKOUT_AGENT_KEY_FILE: keyFile, LOCKOUT_TX_JOURNAL: logFile, LOCKOUT_RPC_FALLBACK: fallback.url,
     },
   });
   const stderr = transport.stderr;
@@ -216,17 +246,74 @@ test('stdio tools keep the fixture key private across results, errors, and journ
     assert.equal(partial.structuredContent.pools[0].sharesPaid, String(nominal));
 
     assert.equal(sent, 3);
+    for (const [index, { signed, tip }] of signedTxs.entries()) {
+      assert.equal(signed.type, 'eip1559');
+      assert.equal(signed.maxFeePerGas, gasPrice * 2n);
+      assert.equal(tip, '0x'); // EIP-1559 RLP encodes a zero integer as empty bytes.
+      assert.equal(signed.chainId, 4663);
+      assert.equal(signed.nonce, index);
+      assert(isEqual(signed.to, account));
+    }
+    assert.equal(signedTxs[0].signed.gas, gas);
+    assert.equal(decodeFunctionData({ abi: accountAbi, data: signedTxs[0].signed.data }).functionName, 'buy');
+
+    mode = 'low-eth';
+    const low = await call('buy');
+    assert(low.isError);
+    assert.equal(low.structuredContent.error, 'Insufficient ETH for transaction gas');
+    assert.equal(sent, 3);
+
+    mode = 'not-accepted';
+    const start = performance.now();
+    const priorReceiptLookups = receiptLookups;
+    const missing = await call('buy');
+    const refusalMs = performance.now() - start;
+    assert(missing.isError && refusalMs < 6000, 'Known refusal should return within 6 seconds');
+    assert.equal(missing.structuredContent.error, 'RPC did not accept the transaction');
+    assert.equal(missing.structuredContent.txHash, signedHash);
+    assert.equal(receiptLookups, priorReceiptLookups);
+    assert(primaryLookups > 1 && fallbackLookups > 1);
+    assert.equal(sent, 4);
+
+    mode = 'accepted-on-fallback';
+    const priorFallbackLookups = fallbackLookups;
+    const recovered = await call('buy');
+    assert(!recovered.isError);
+    assert.equal(recovered.structuredContent.txHash, signedHash);
+    assert.equal(recovered.structuredContent.outcome, 'EXECUTED');
+    assert(fallbackLookups > priorFallbackLookups);
+    assert.equal(sent, 5);
+
+    mode = 'no-receipt';
+    const unavailable = await call('buy');
+    const receiptMs = performance.now() - sentAt;
+    assert(unavailable.isError && receiptMs >= 29_500 && receiptMs < 31_000, 'Receipt lookup should end at 30 seconds');
+    assert(lastReceiptLookup - sentAt <= 30_100);
+    assert.equal(unavailable.structuredContent.error, 'Transaction receipt was unavailable within 30 seconds');
+    assert.equal(unavailable.structuredContent.txHash, signedHash);
+    assert.equal(sent, 6);
     assert(nonces.every((tag) => tag === 'pending'));
     const journal = await readFile(logFile, 'utf8');
     outputs.push(journal);
-    assert.equal(journal.trim().split('\n').length, 6);
-    assert.equal(JSON.parse(journal.trim().split('\n').at(-1)).txStatus, 0);
+    const rows = journal.trim().split('\n').map(JSON.parse);
+    assert.equal(rows.length, 12);
+    assert.equal(rows[5].txStatus, 0);
+    assert.equal(rows[7].status, 'submission_error');
+    assert.equal(rows[7].rpcCode, -32000);
+    assert.equal(rows[7].txHash, missing.structuredContent.txHash);
+    assert.equal(rows[9].status, 'confirmed');
+    assert.equal(rows[9].txHash, recovered.structuredContent.txHash);
+    assert.equal(rows[11].status, 'outcome_unavailable');
+    assert.equal(rows[11].txHash, unavailable.structuredContent.txHash);
     assert(!outputs.join('').toLowerCase().includes(key.slice(2).toLowerCase()), 'private fixture must never be emitted');
     assert(target.families.every((family) => family === 'IPv4'));
+    console.log(JSON.stringify({ refusalMs: Math.round(refusalMs), receiptMs: Math.round(receiptMs), fallbackLookups }));
   } finally {
     await cli.close();
     target.server.closeAllConnections();
     target.server.close();
+    fallback.server.closeAllConnections();
+    fallback.server.close();
     await rm(temp, { recursive: true, force: true });
   }
 });

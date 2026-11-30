@@ -65,6 +65,21 @@ function post(url: URL, id: number, payload: string, timeout: number): Promise<u
 export class Rpc {
   constructor(readonly urls: URL[]) {}
 
+  async transactionVisible(hash: Hex, deadline: number): Promise<boolean> {
+    const timeout = Math.min(1_000, deadline - Date.now());
+    if (timeout <= 0) return false;
+    const id = ++sequence;
+    const payload = JSON.stringify({ jsonrpc: '2.0', id, method: 'eth_getTransactionByHash', params: [hash] });
+    try {
+      // A null result on one endpoint does not rule out acceptance on another.
+      await Promise.any(this.urls.map(async (url) => {
+        const result = await post(url, id, payload, timeout) as { hash?: unknown } | null;
+        if (typeof result?.hash !== 'string' || result.hash.toLowerCase() !== hash.toLowerCase()) throw new Error();
+      }));
+      return true;
+    } catch { return false; }
+  }
+
   async request<T>(method: string, params: readonly unknown[] = [], deadline = Date.now() + 70_000): Promise<T> {
     const id = ++sequence;
     const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });

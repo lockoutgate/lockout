@@ -9,7 +9,18 @@ import { evaluate, prepare, type Order } from './preview.js';
 import { tradeAmounts } from './read.js';
 
 export const FIXED_GAS = 1_500_000n;
-const RECEIPT_WAIT_MS = 120_000;
+const SUBMISSION_LOOKUP_MS = 5_000;
+const RECEIPT_WAIT_MS = 30_000;
+
+async function acceptedDespiteError(chain: Chain, hash: Hex): Promise<boolean> {
+  const deadline = Date.now() + SUBMISSION_LOOKUP_MS;
+  while (Date.now() < deadline) {
+    if (await chain.rpc.transactionVisible(hash, deadline)) return true;
+    const remaining = deadline - Date.now();
+    if (remaining > 0) await delay(Math.min(250, remaining));
+  }
+  return false;
+}
 
 async function waitForReceipt(chain: Chain, hash: Hex, deadline: number): Promise<Receipt> {
   while (Date.now() < deadline) {
@@ -22,7 +33,7 @@ async function waitForReceipt(chain: Chain, hash: Hex, deadline: number): Promis
     const remaining = deadline - Date.now();
     if (remaining > 0) await delay(Math.min(450, remaining));
   }
-  throw new ToolError('Transaction receipt was unavailable within 120 seconds', hash);
+  throw new ToolError('Transaction receipt was unavailable within 30 seconds', hash);
 }
 
 export function makeTrader() {
@@ -58,30 +69,31 @@ async function execute(chain: Chain, side: Side, input: Order) {
       if (!(error instanceof RpcError) || error.retryable || !error.revertData) throw error;
     }
   }
-  const gasPrice = BigInt(await chain.rpc.request<Hex>('eth_gasPrice'));
+  const maxFeePerGas = 2n * BigInt(await chain.rpc.request<Hex>('eth_gasPrice'));
   const balance = BigInt(await chain.rpc.request<Hex>('eth_getBalance', [signer.address, 'pending']));
-  if (balance < gas * gasPrice) throw new ToolError('Insufficient ETH for transaction gas');
+  if (balance < gas * maxFeePerGas) throw new ToolError('Insufficient ETH for transaction gas');
   const nonce = Number(await chain.rpc.request<Hex>('eth_getTransactionCount', [signer.address, 'pending']));
   const currentAgent = await chain.call<Address>(account, accountAbi, 'agent');
   if (!isAgent(currentAgent)) throw new ToolError('This key is not the agent of this account');
 
-  const signed = await signer.signTransaction({ type: 'legacy', chainId: CHAIN_ID, to: account, data, gas, gasPrice, nonce });
+  const signed = await signer.signTransaction({ type: 'eip1559', chainId: CHAIN_ID, to: account, data, gas, nonce,
+    maxFeePerGas, maxPriorityFeePerGas: 0n });
   const hash = keccak256(signed);
   await journal(chain.config, side, order, hash, 'submitting');
-  const deadline = Date.now() + RECEIPT_WAIT_MS;
   try {
-    const accepted = await chain.rpc.request<Hex>('eth_sendRawTransaction', [signed], deadline);
+    const accepted = await chain.rpc.request<Hex>('eth_sendRawTransaction', [signed]);
     if (accepted.toLowerCase() !== hash.toLowerCase()) throw new ToolError('RPC returned an unexpected transaction hash', hash);
   } catch (error) {
     if (!(error instanceof RpcError)) throw error;
-    // The transport may have failed after acceptance. Use the signed transaction's known hash.
-    if (!error.retryable && error.code !== -32000 && error.code !== -32003) {
-      await journal(chain.config, side, order, hash, 'submission_error');
+    const ambiguous = error.retryable || error.code === -32000 || error.code === -32003;
+    if (!ambiguous || !await acceptedDespiteError(chain, hash)) {
+      const rpcCode = Number.isSafeInteger(error.code) ? error.code : -1;
+      await journal(chain.config, side, order, hash, 'submission_error', undefined, rpcCode);
       throw new ToolError('RPC did not accept the transaction', hash);
     }
   }
   try {
-    const receipt = await waitForReceipt(chain, hash, deadline);
+    const receipt = await waitForReceipt(chain, hash, Date.now() + RECEIPT_WAIT_MS);
     const halted = await chain.call<boolean>(account, accountAbi, 'halted', [], receipt.blockNumber);
     let replay: Verdict | undefined;
     const previous = BigInt(receipt.blockNumber) - 1n;
