@@ -1,0 +1,16 @@
+{
+  "name": "lockout-claude",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@anthropic-ai/sdk": "1.4.0"
+  },
+  "overrides": {
+    "@hono/node-server": "2.1.6"
+  }
+}

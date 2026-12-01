@@ -7,6 +7,13 @@
 <p align="center">
   <a href="https://repo.sourcify.dev/4663/0xeAD444A07f59C89Fb4454F28854245D5D8E1f456"><img alt="sourcify" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fsourcify.dev%2Fserver%2Fv2%2Fcontract%2F4663%2F0xeAD444A07f59C89Fb4454F28854245D5D8E1f456&query=%24.match&label=sourcify&style=flat&labelColor=07050d&color=b8924a"></a>
   <a href="https://www.npmjs.com/package/lockout-mcp"><img alt="npm lockout-mcp" src="https://img.shields.io/npm/v/lockout-mcp?style=flat&labelColor=07050d&color=b8924a"></a>
+  <a href="https://doi.org/10.5281/zenodo.24622801"><img alt="DOI 10.5281/zenodo.24622801" src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24622801-b8924a?style=flat&labelColor=07050d"></a>
+  <a href="https://doi.org/10.17605/OSF.IO/PA3MN"><img alt="OSF 10.17605/OSF.IO/PA3MN" src="https://img.shields.io/badge/OSF-10.17605%2FOSF.IO%2FPA3MN-b8924a?style=flat&labelColor=07050d"></a>
+  <a href="https://huggingface.co/datasets/lockoutgate/rhc-equity-feeds-30d"><img alt="HF Dataset" src="https://img.shields.io/badge/HF%20Dataset-lockoutgate%2Frhc--equity--feeds--30d-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.lockoutgate/lockout-mcp"><img alt="MCP Registry" src="https://img.shields.io/badge/MCP%20Registry-io.github.lockoutgate%2Flockout--mcp-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://glama.ai/mcp/servers/lockoutgate/lockout"><img alt="Glama" src="https://img.shields.io/badge/Glama-listed-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://lobehub.com/mcp/lockoutgate-lockout"><img alt="LobeHub" src="https://img.shields.io/badge/LobeHub-MCP-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://mcpservers.org/servers/lockoutgate/lockout"><img alt="mcpservers.org" src="https://img.shields.io/badge/mcpservers.org-listed-2a2150?style=flat&labelColor=07050d"></a>
   <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-2a2150?style=flat&labelColor=07050d"></a>
 </p>
 
@@ -22,6 +29,10 @@
 lockout-mcp puts seven tools in an agent's hands for one lockout account on Robinhood Chain, signed with the agent's own key. The owner seals the rules first: a loss limit, size caps, a bell and a $LOCKOUT bond. The agent reads them, previews each order against the account's own gates, and sends its buys and sells through the same `buy()` and `sell()` the owner uses. Every answer is read from the receipt: executed, halted by the loss latch, or reverted at a numbered gate. Nothing the server does can loosen the rules.
 
 Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
+
+- `npx -y lockout-mcp doctor --account <address>` checks the account, agent, feeds and sealed headroom.
+- `npx -y lockout-mcp watch <address>` follows session events and prints links to their records.
+
 
 ```sh
 # seven tools on one account; the key file is opened only to trade
@@ -78,7 +89,7 @@ The package ships [`skill/SKILL.md`](skill/SKILL.md), the procedure for the agen
 ## One buy
 
 <p align="center">
-  <img src="../.github/readme/fig3-mcp-buy-npm.svg" width="880" alt="FIG. 3. What one buy through lockout-mcp does. On your machine, preview_buy reads Lens.previewBuy and the account's simulateBuy at one block, and goes no further if they disagree. buy checks chain 4663, factory.isAccount and lens.factory(), checks that the key is agent() and not owner(), previews again at the head block, estimates gas, signs with chain id 4663, writes submitting to LOCKOUT_TX_JOURNAL and calls eth_sendRawTransaction. On Robinhood Chain, LockoutAccount.buy runs. Its receipt comes back one of three ways: EXECUTED, status 1 with BuyExecuted; REJECTED_HALT_LATCHED, status 1 with LockoutTriggered and no fill at gate 05, after which the account is halted; REJECTED_REVERT, status 0, with the gate and error taken from replaying the order one block earlier. The server reads the receipt for up to 120 seconds and replies with the outcome, the gate, the error, the hash and whether the preview matched.">
+  <img src="../.github/readme/fig3-mcp-buy-npm.svg" width="880" alt="FIG. 3. What one buy through lockout-mcp does. On your machine, preview_buy reads Lens.previewBuy and the account's simulateBuy at one block, and goes no further if they disagree. buy checks chain 4663, factory.isAccount and lens.factory(), checks that the key is agent() and not owner(), previews again at the head block, estimates gas, signs with chain id 4663, writes submitting to LOCKOUT_TX_JOURNAL and calls eth_sendRawTransaction. On Robinhood Chain, LockoutAccount.buy runs. Its receipt comes back one of three ways: EXECUTED, status 1 with BuyExecuted; REJECTED_HALT_LATCHED, status 1 with LockoutTriggered and no fill at gate 05, after which the account is halted; REJECTED_REVERT, status 0, with the gate and error taken from replaying the order one block earlier. The server reads the receipt for up to 30 seconds and replies with the outcome, the gate, the error, the hash and whether the preview matched.">
 </p>
 
 <sub>FIG. 3. `buy`, from `src/tools/trade.ts`, `src/tools/preview.ts` and `src/verdict.ts`. A diagram of the steps; it shows no amounts.</sub>
@@ -118,7 +129,7 @@ When the server cannot get that far, the tool returns an error and no verdict:
 | `Insufficient ETH for transaction gas` | Send the agent's address ETH. Nothing was sent. |
 | `RPC chain ID must be 4663`, `Account is outside the configured factory`, `Lens factory does not match` | Check the endpoint and the three addresses. |
 | `Lens and account simulation disagree` | The two reads gave different answers at one block. Nothing was sent; read again. |
-| `Transaction receipt was unavailable within 120 seconds` | The reply carries `txHash`. Look it up before sending anything new. |
+| `Transaction receipt was unavailable within 30 seconds` | The reply carries `txHash`. Look it up before sending anything new. |
 
 ## What this key cannot do
 

@@ -5,10 +5,10 @@ import { dirname, join, resolve } from 'node:path';
 import { getAddress, isAddress, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
-const factory = '0xeAD444A07f59C89Fb4454F28854245D5D8E1f456';
-const lens = '0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42';
+import { FACTORY as factory, LENS as lens } from './mainnet.js';
+
 const clients = ['claude-code', 'claude-desktop', 'codex', 'cursor'] as const;
-const usage = 'Usage: lockout-mcp init [--key-file <path>] [--account <address>] ' +
+export const usage = 'Usage: lockout-mcp init [--key-file <path>] [--account <address>] ' +
   '[--client claude-code|claude-desktop|codex|cursor|all] [--force] [--help|-h]';
 type Client = typeof clients[number];
 

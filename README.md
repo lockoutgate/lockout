@@ -7,6 +7,13 @@
 <p align="center">
   <a href="https://repo.sourcify.dev/4663/0xeAD444A07f59C89Fb4454F28854245D5D8E1f456"><img alt="sourcify" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fsourcify.dev%2Fserver%2Fv2%2Fcontract%2F4663%2F0xeAD444A07f59C89Fb4454F28854245D5D8E1f456&query=%24.match&label=sourcify&style=flat&labelColor=07050d&color=b8924a"></a>
   <a href="https://www.npmjs.com/package/lockout-mcp"><img alt="npm lockout-mcp" src="https://img.shields.io/npm/v/lockout-mcp?style=flat&labelColor=07050d&color=b8924a"></a>
+  <a href="https://doi.org/10.5281/zenodo.24622801"><img alt="DOI 10.5281/zenodo.24622801" src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24622801-b8924a?style=flat&labelColor=07050d"></a>
+  <a href="https://doi.org/10.17605/OSF.IO/PA3MN"><img alt="OSF 10.17605/OSF.IO/PA3MN" src="https://img.shields.io/badge/OSF-10.17605%2FOSF.IO%2FPA3MN-b8924a?style=flat&labelColor=07050d"></a>
+  <a href="https://huggingface.co/datasets/lockoutgate/rhc-equity-feeds-30d"><img alt="HF Dataset" src="https://img.shields.io/badge/HF%20Dataset-lockoutgate%2Frhc--equity--feeds--30d-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.lockoutgate/lockout-mcp"><img alt="MCP Registry" src="https://img.shields.io/badge/MCP%20Registry-io.github.lockoutgate%2Flockout--mcp-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://glama.ai/mcp/servers/lockoutgate/lockout"><img alt="Glama" src="https://img.shields.io/badge/Glama-listed-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://lobehub.com/mcp/lockoutgate-lockout"><img alt="LobeHub" src="https://img.shields.io/badge/LobeHub-MCP-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://mcpservers.org/servers/lockoutgate/lockout"><img alt="mcpservers.org" src="https://img.shields.io/badge/mcpservers.org-listed-2a2150?style=flat&labelColor=07050d"></a>
   <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-2a2150?style=flat&labelColor=07050d"></a>
 </p>
 
@@ -14,10 +21,6 @@
   <a href="https://lockout.exchange">Site</a> ·
   <a href="https://lockout.exchange/#sessions">Bench</a> ·
   <a href="https://lockout.exchange/#datasheet">Datasheet</a> ·
-  <a href="https://www.npmjs.com/package/lockout-mcp">npm</a> ·
-  <a href="https://glama.ai/mcp/servers/lockoutgate/lockout">Glama</a> ·
-  <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.lockoutgate/lockout-mcp">MCP Registry</a> ·
-  <a href="https://doi.org/10.5281/zenodo.24622801">Preprint v1 (Zenodo DOI: 10.5281/zenodo.24622801)</a> ·
   <a href="#verify-the-bytes">Verify the bytes</a>
 </p>
 
@@ -42,6 +45,7 @@ Robinhood Chain, chain id `4663`, deployed in block `123592326`.
 | `LockoutFactory` | `0xeAD444A07f59C89Fb4454F28854245D5D8E1f456` | [`LockoutFactory.sol`](contracts/src/LockoutFactory.sol) |
 | `LockoutAccount` implementation | `0x451725A29F3Fa20d075CC171991b746d3406A757` | [`LockoutAccount.sol`](contracts/src/LockoutAccount.sol) |
 | `LockoutLens` | `0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42` | [`LockoutLens.sol`](contracts/src/LockoutLens.sol) |
+| `$LOCKOUT` bond token | `0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA` | [Robinhood Chain Explorer](https://robin.etherscan.io/token/0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA) |
 
 [`createAccount(agent)`](contracts/src/LockoutFactory.sol#L80-L86) clones the implementation (OpenZeppelin `Clones`) for the caller, who becomes the account's owner, and names the agent key; the agent cannot be the owner. The factory keeps the lists every account reads live: listed stocks, their USDG pools on Uniswap v3, MetaDEX and Uniswap v4, one Chainlink feed per stock, the bond token and its per-day floor. Its `usdg`, `registry`, `accountImplementation` and the three venue addresses are immutable. The account enforces the rules. The Lens only reads: [`previewBuy` and `previewSell`](contracts/src/LockoutLens.sol#L78-L115) run the account's own `simulateBuy` and `simulateSell` and return the gate that would stop an order, and [`accountState`](contracts/src/LockoutLens.sol#L131) and [`markets`](contracts/src/LockoutLens.sol#L210-L217) gather a page's or an agent's reads into one call. Nothing upgrades, and the factory owner has no function that reaches into an account.
 
@@ -208,6 +212,7 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 
 `mcp/` is `lockout-mcp`, an MCP server over stdio that trades one account with its agent key.
 Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
+Read the account, quote a stock and preview an order with the [Claude, OpenAI and Gemini examples](examples/).
 
 ```sh
 claude mcp add lockout -e LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456 -e LOCKOUT_LENS=0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42 \

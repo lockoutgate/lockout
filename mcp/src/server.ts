@@ -10,7 +10,7 @@ import { prepare, quote, type Order } from './tools/preview.js';
 import { makeTrader } from './tools/trade.js';
 import type { Side } from './verdict.js';
 
-const server = new McpServer({ name: 'lockout-mcp', version: '0.2.1' });
+const server = new McpServer({ name: 'lockout-mcp', version: '0.3.0' });
 const trade = makeTrader();
 const stock = z.string().refine((value) => isAddress(value), 'Expected an asset address');
 const amount = z.string().max(100).describe('Integer string in raw units or decimal string in displayed units');
@@ -60,10 +60,21 @@ server.registerTool('buy', { description: 'Send an agent buy and report the on-c
 server.registerTool('sell', { description: 'Send an agent sell and report the on-chain receipt verdict.', inputSchema: sellInput },
   (input) => reply((chain) => trade(chain, 'sell', order('sell', input))));
 
-const command = process.argv[2];
-if (command === 'init' || command === '--help' || command === '-h') {
+const [command, ...args] = process.argv.slice(2);
+if (command === 'init') {
   const { init } = await import('./init.js');
-  process.exitCode = init(process.argv.slice(command === 'init' ? 3 : 2));
+  process.exitCode = init(args);
+} else if (command === 'doctor') {
+  const { doctor } = await import('./doctor.js');
+  process.exitCode = await doctor(args);
+} else if (command === 'watch') {
+  const { watch } = await import('./watch.js');
+  process.exitCode = await watch(args);
+} else if (command === '--help' || command === '-h') {
+  const { usage } = await import('./init.js');
+  console.log([usage, '       lockout-mcp doctor [--account <address>] [--json]',
+    '       lockout-mcp watch <account> [--interval 15] [--json] [--once] [--from <block>]',
+    '       lockout-mcp   Start the stdio server'].join('\n'));
 } else {
   await server.connect(new StdioServerTransport());
 }
