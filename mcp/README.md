@@ -84,6 +84,27 @@ env = { LOCKOUT_FACTORY = "0xeAD444A07f59C89Fb4454F28854245D5D8E1f456", LOCKOUT_
 | `LOCKOUT_RPC_FALLBACK` | A second endpoint, tried after the first. |
 | `LOCKOUT_TX_JOURNAL` | A local JSONL file that gets each sent transaction's hash and outcome. A reverted transaction has no logs, so this is where its hash is kept. |
 
+**Claude Code plugin.** The repository is also a plugin marketplace. The plugin starts this server with the factory and Lens filled in, asks for the account and the key file, and adds the skill. Leave the key file empty to keep to the read and preview tools.
+
+```text
+/plugin marketplace add lockoutgate/lockout
+/plugin install lockout@lockoutgate
+```
+
+**Over HTTP.** `lockout-mcp --http` serves the same seven tools over Streamable HTTP at `/mcp`, for an agent that cannot start a local process, such as one in a container or a workflow tool.
+
+```sh
+LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456 LOCKOUT_LENS=0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42 LOCKOUT_ACCOUNT=<account> \
+  npx -y lockout-mcp --http          # http://127.0.0.1:8787/mcp
+```
+
+| Setting | Meaning |
+|---|---|
+| `--host`, `--port` | Default `127.0.0.1` and `8787`. |
+| `LOCKOUT_HTTP_TOKEN` | Bearer token every request must carry, at least 32 characters (`openssl rand -hex 32`). The server refuses to start without one when `--host` is not loopback or when `LOCKOUT_AGENT_KEY_FILE` is set. |
+
+On loopback the server answers only requests whose `Host` is loopback, and it refuses requests that carry any other `Origin`. Each request is answered on its own, with no session, and trades from every request still go out one at a time through one key. Off loopback, serve it behind HTTPS or on a private network, so the token never crosses the wire in clear text.
+
 The package ships [`skill/SKILL.md`](skill/SKILL.md), the procedure for the agent: read the session, preview, send, read the result.
 
 ## One buy

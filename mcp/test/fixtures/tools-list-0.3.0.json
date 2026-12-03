@@ -1,0 +1,195 @@
+[
+  {
+    "name": "account_status",
+    "description": "Read session rules, balances and lockout state.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "markets",
+    "description": "Read listed assets, pools and feed conditions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "quote",
+    "description": "Simulate an order for each listed pool and sort by expected output.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "stock": {
+          "type": "string"
+        },
+        "side": {
+          "type": "string",
+          "enum": [
+            "buy",
+            "sell"
+          ]
+        },
+        "amount": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Integer string in raw units or decimal string in displayed units"
+        }
+      },
+      "required": [
+        "stock",
+        "side",
+        "amount"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "preview_buy",
+    "description": "Read the account verdict on a proposed buy.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "stock": {
+          "type": "string"
+        },
+        "usdgIn": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Integer string in raw units or decimal string in displayed units"
+        },
+        "poolRef": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{64}$"
+        },
+        "minSharesOut": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Integer string in raw units or decimal string in displayed units"
+        }
+      },
+      "required": [
+        "stock",
+        "usdgIn"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "preview_sell",
+    "description": "Read the account verdict on a proposed sell.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "stock": {
+          "type": "string"
+        },
+        "sharesIn": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Integer string in raw units or decimal string in displayed units"
+        },
+        "poolRef": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{64}$"
+        },
+        "minUsdgOut": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Integer string in raw units or decimal string in displayed units"
+        }
+      },
+      "required": [
+        "stock",
+        "sharesIn"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "buy",
+    "description": "Send an agent buy and report the on-chain receipt verdict.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "stock": {
+          "type": "string"
+        },
+        "usdgIn": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Integer string in raw units or decimal string in displayed units"
+        },
+        "poolRef": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{64}$"
+        },
+        "minSharesOut": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Integer string in raw units or decimal string in displayed units"
+        }
+      },
+      "required": [
+        "stock",
+        "usdgIn"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  },
+  {
+    "name": "sell",
+    "description": "Send an agent sell and report the on-chain receipt verdict.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "stock": {
+          "type": "string"
+        },
+        "sharesIn": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Integer string in raw units or decimal string in displayed units"
+        },
+        "poolRef": {
+          "type": "string",
+          "pattern": "^0x[0-9a-fA-F]{64}$"
+        },
+        "minUsdgOut": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Integer string in raw units or decimal string in displayed units"
+        }
+      },
+      "required": [
+        "stock",
+        "sharesIn"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "execution": {
+      "taskSupport": "forbidden"
+    }
+  }
+]

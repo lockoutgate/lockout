@@ -1,0 +1,37 @@
+{
+  "name": "lockout",
+  "version": "0.4.0",
+  "description": "Read, preview and trade Robinhood Chain stock tokens through one lockout account.",
+  "author": { "name": "lockoutgate", "url": "https://github.com/lockoutgate" },
+  "repository": "https://github.com/lockoutgate/lockout",
+  "license": "MIT",
+  "keywords": ["mcp", "robinhood-chain", "stock-tokens", "ai-agent"],
+  "skills": "./skill",
+  "userConfig": {
+    "account": {
+      "type": "string",
+      "title": "Lockout account",
+      "description": "Address of the lockout account this agent trades through.",
+      "required": true
+    },
+    "agent_key_file": {
+      "type": "file",
+      "title": "Agent key file",
+      "description": "Absolute path of the agent key file. Leave it empty to use only the read and preview tools.",
+      "required": false,
+      "default": ""
+    }
+  },
+  "mcpServers": {
+    "lockout": {
+      "command": "npx",
+      "args": ["-y", "lockout-mcp@0.4.0"],
+      "env": {
+        "LOCKOUT_FACTORY": "0xeAD444A07f59C89Fb4454F28854245D5D8E1f456",
+        "LOCKOUT_LENS": "0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42",
+        "LOCKOUT_ACCOUNT": "${user_config.account}",
+        "LOCKOUT_AGENT_KEY_FILE": "${user_config.agent_key_file}"
+      }
+    }
+  }
+}

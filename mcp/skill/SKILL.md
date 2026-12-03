@@ -1,6 +1,31 @@
 ---
 name: lockout-mcp
 description: Trade through a lockout account with its agent key. Read the sealed rules, preview an order against the account's own checks, and send buys and sells whose receipts come back as executed, halt-latched, or reverted.
+metadata:
+  openclaw:
+    homepage: https://github.com/lockoutgate/lockout
+    envVars:
+      - name: LOCKOUT_FACTORY
+        required: true
+        description: LockoutFactory address on Robinhood Chain, set on the lockout-mcp server.
+      - name: LOCKOUT_LENS
+        required: true
+        description: LockoutLens address on Robinhood Chain, set on the lockout-mcp server.
+      - name: LOCKOUT_ACCOUNT
+        required: true
+        description: The lockout account this agent trades through, set on the lockout-mcp server.
+      - name: LOCKOUT_AGENT_KEY_FILE
+        required: false
+        description: Path to the agent key file. Needed only for buy and sell.
+      - name: LOCKOUT_RPC_URL
+        required: false
+        description: Replaces the public Robinhood Chain RPC endpoint.
+      - name: LOCKOUT_RPC_FALLBACK
+        required: false
+        description: Adds a read fallback RPC endpoint.
+      - name: LOCKOUT_TX_JOURNAL
+        required: false
+        description: Local JSONL file that records each sent transaction hash and its outcome.
 ---
 
 The account contract decides every order. This key sends its buys and sells through the same `buy()` and `sell()` the owner uses, under rules the owner sealed before the session. Nothing these tools do can loosen them.

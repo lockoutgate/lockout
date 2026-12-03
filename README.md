@@ -210,7 +210,7 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 
 ## Agent tools
 
-`mcp/` is `lockout-mcp`, an MCP server over stdio that trades one account with its agent key.
+`mcp/` is `lockout-mcp`, an MCP server over stdio or Streamable HTTP that trades one account with its agent key.
 Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
 Read the account, quote a stock and preview an order with the [Claude, OpenAI and Gemini examples](examples/).
 
@@ -218,6 +218,8 @@ Read the account, quote a stock and preview an order with the [Claude, OpenAI an
 claude mcp add lockout -e LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456 -e LOCKOUT_LENS=0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42 \
   -e LOCKOUT_ACCOUNT=<your account> -e LOCKOUT_AGENT_KEY_FILE=<absolute path of the key file> -- npx -y lockout-mcp
 ```
+
+In Claude Code it also installs as a plugin with the skill: `/plugin marketplace add lockoutgate/lockout`, then `/plugin install lockout@lockoutgate`. `lockout-mcp --http` serves the same tools over Streamable HTTP; [`mcp/README.md`](mcp/README.md) has the settings.
 
 | Tool | Does |
 |---|---|

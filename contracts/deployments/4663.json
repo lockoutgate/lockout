@@ -242,5 +242,39 @@
     "initialMinBondPerDay": "766000000000000000000000",
     "initialTokenSupply": "986725603943613330427974611",
     "launchBlock": "124328710"
+  },
+  "timelock": {
+    "address": "0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3",
+    "hash": "0xe89fb736ada2384c4ea6d06853a4adfd7eb08718dddb889d3fb5d442c4c87fa5",
+    "txHash": "0xc7e6332844f7685171831065eef5e6df98c2f57c9a979f31a7a35d5a1c060d05",
+    "block": "128141542",
+    "constructorArgs": [
+      "0",
+      [
+        "0x9f4dd0738d0c99835CDDBCf0C7bf41Dd5e39f1cc"
+      ],
+      [
+        "0x0000000000000000000000000000000000000000"
+      ],
+      "0x0000000000000000000000000000000000000000"
+    ],
+    "standardInputSha256": "278238853872b8cf175e9bc1da7904816fca2d1d48d91207d29580c1e383a5ae",
+    "compiler": {
+      "version": "0.8.35+commit.47b9dedd"
+    },
+    "minDelay": "172800",
+    "proposer": "0x9f4dd0738d0c99835CDDBCf0C7bf41Dd5e39f1cc",
+    "executor": "0x0000000000000000000000000000000000000000",
+    "handover": {
+      "operationId": "0x1474ff0f6991ef0e3a15ecc901217e460e608ddca28a238733102af147746e94",
+      "predecessor": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "salt": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "txs": [
+        "0xf55082651456a76b490d21a3892424230ec3211ec3e212ddc7c46c595ff9165b",
+        "0x49c823d8846e6d3c08fad566e0eba5d8fa4f6058bf11fa63f4aee6d169938e8e",
+        "0xf852f0f26ee317a08e3e7a2b0ad8175a9b86b230f660b8aab217481483819da0"
+      ],
+      "block": "128144056"
+    }
   }
 }

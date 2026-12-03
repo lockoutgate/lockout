@@ -1,0 +1,12 @@
+{
+  "name": "lockoutgate",
+  "owner": { "name": "lockoutgate", "url": "https://github.com/lockoutgate" },
+  "description": "lockout-mcp and its skill for Claude Code.",
+  "plugins": [
+    {
+      "name": "lockout",
+      "source": "./mcp",
+      "description": "Read, preview and trade Robinhood Chain stock tokens through one lockout account."
+    }
+  ]
+}
