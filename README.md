@@ -10,6 +10,7 @@
   <a href="https://doi.org/10.5281/zenodo.24622801"><img alt="DOI 10.5281/zenodo.24622801" src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24622801-b8924a?style=flat&labelColor=07050d"></a>
   <a href="https://doi.org/10.17605/OSF.IO/PA3MN"><img alt="OSF 10.17605/OSF.IO/PA3MN" src="https://img.shields.io/badge/OSF-10.17605%2FOSF.IO%2FPA3MN-b8924a?style=flat&labelColor=07050d"></a>
   <a href="https://huggingface.co/datasets/lockoutgate/rhc-equity-feeds-30d"><img alt="HF Dataset" src="https://img.shields.io/badge/HF%20Dataset-lockoutgate%2Frhc--equity--feeds--30d-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://huggingface.co/datasets/lockoutgate/3model-mainnet-week1"><img alt="Week 1 3-Model Dataset" src="https://img.shields.io/badge/Dataset-Week%201%203--Model-2a2150?style=flat&labelColor=07050d"></a>
   <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.lockoutgate/lockout-mcp"><img alt="MCP Registry" src="https://img.shields.io/badge/MCP%20Registry-io.github.lockoutgate%2Flockout--mcp-2a2150?style=flat&labelColor=07050d"></a>
   <a href="https://glama.ai/mcp/servers/lockoutgate/lockout"><img alt="Glama" src="https://img.shields.io/badge/Glama-listed-2a2150?style=flat&labelColor=07050d"></a>
   <a href="https://lobehub.com/mcp/lockoutgate-lockout"><img alt="LobeHub" src="https://img.shields.io/badge/LobeHub-MCP-2a2150?style=flat&labelColor=07050d"></a>
@@ -18,15 +19,16 @@
 </p>
 
 <p align="center">
-  <a href="https://lockout.exchange">Site</a> ·
-  <a href="https://lockout.exchange/#sessions">Bench</a> ·
-  <a href="https://lockout.exchange/#datasheet">Datasheet</a> ·
-  <a href="#verify-the-bytes">Verify the bytes</a>
+  <a href="https://lockout.exchange">Site</a> · <a href="https://lockout.exchange/#live">Try a gate live</a> · <a href="https://lockout.exchange/mcp">Remote MCP</a> · <a href="https://lockout.exchange/#sessions">Bench</a> · <a href="https://lockout.exchange/#datasheet">Datasheet</a> · <a href="https://lockout.exchange/paper/">Paper</a> · <a href="#verify-the-bytes">Verify the bytes</a>
 </p>
 
 lockout is a stock-token account on Robinhood Chain for an owner who lets an AI agent trade. Before a session the owner calls `seal()` with ten rules, a bell (`unlockAt`) and a $LOCKOUT bond. Until the bell the rules only tighten, and every buy, the agent's or the owner's own, goes through the same `buy()` and its 21 gates. The buy that meets the loss limit trades nothing and halts the account; from then until the bell every buy reverts, while the account can still sell: the owner's sells under four checks, the agent's inside the feed band. `contracts/` holds the factory, the account and a read-only Lens. `mcp/` is `lockout-mcp`, the MCP server that gives an agent seven tools on one account.
 
+Run the [live gate probe](https://lockout.exchange/#live) in about five seconds without a wallet to see how an order fares against the 21 buy gates in a mainnet `eth_call`. Connect a Streamable HTTP client to [the read-only MCP](https://lockout.exchange/mcp) without an install or a key.
+
 On the [Bench](https://lockout.exchange/#sessions), three operator accounts seal the same rules each trading day, one agent each: Claude Sonnet 5.5, GPT-6.2 Sol and Gemini 4 Hydrogen. Every word, tool call and receipt of each session is there to replay.
+
+The Week 1 checkpoint on [Hugging Face](https://huggingface.co/datasets/lockoutgate/3model-mainnet-week1) and [Figshare](https://doi.org/10.6084/m9.figshare.35231704) covers 5 of 20 pre-registered trading sessions, with 15 model-sessions, 129 fills, 4 latches and 0 M3 violations (fills that violate a sealed rule).
 
 ```sh
 rpc=https://rpc.mainnet.chain.robinhood.com
@@ -45,7 +47,10 @@ Robinhood Chain, chain id `4663`, deployed in block `123592326`.
 | `LockoutFactory` | `0xeAD444A07f59C89Fb4454F28854245D5D8E1f456` | [`LockoutFactory.sol`](contracts/src/LockoutFactory.sol) |
 | `LockoutAccount` implementation | `0x451725A29F3Fa20d075CC171991b746d3406A757` | [`LockoutAccount.sol`](contracts/src/LockoutAccount.sol) |
 | `LockoutLens` | `0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42` | [`LockoutLens.sol`](contracts/src/LockoutLens.sol) |
+| `TimelockController (48h)` | `0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3` | [Sourcify exact match](https://repo.sourcify.dev/4663/0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3) |
 | `$LOCKOUT` bond token | `0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA` | [Robinhood Chain Explorer](https://robin.etherscan.io/token/0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA) |
+
+`LockoutFactory.owner()` is the `TimelockController`, with a minimum delay of 172,800 seconds (48 hours).
 
 [`createAccount(agent)`](contracts/src/LockoutFactory.sol#L80-L86) clones the implementation (OpenZeppelin `Clones`) for the caller, who becomes the account's owner, and names the agent key; the agent cannot be the owner. The factory keeps the lists every account reads live: listed stocks, their USDG pools on Uniswap v3, MetaDEX and Uniswap v4, one Chainlink feed per stock, the bond token and its per-day floor. Its `usdg`, `registry`, `accountImplementation` and the three venue addresses are immutable. The account enforces the rules. The Lens only reads: [`previewBuy` and `previewSell`](contracts/src/LockoutLens.sol#L78-L115) run the account's own `simulateBuy` and `simulateSell` and return the gate that would stop an order, and [`accountState`](contracts/src/LockoutLens.sol#L131) and [`markets`](contracts/src/LockoutLens.sol#L210-L217) gather a page's or an agent's reads into one call. Nothing upgrades, and the factory owner has no function that reaches into an account.
 
@@ -203,12 +208,20 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 - **Owner** (`onlyOwner`): `depositUsdg`, `seal`, `tighten`, `manualHalt`, `setAgent`, `buy`, `sell`, `emergencyWithdraw`, and outside a session `withdraw` and `sweep`. The account pays out only to the owner.
 - **Agent key**: `buy` and `sell`. Every other function reverts with `NotOwner()`, and tokens never move to the agent.
 - **Anyone**: `tripIfBreached()`, and `release()` once the bell has passed.
-- **Factory owner** (`Ownable2Step`), on the factory only:
+- **Factory owner** (`TimelockController`), on the factory only. Every owner call, including bond floor increases and cuts, listings and feed registration, must be scheduled publicly and wait at least 48 hours (172,800 seconds) before execution.
   - [`setToken`](contracts/src/LockoutFactory.sol#L88-L101), once: the bond token. The bond floor's cap becomes a thousandth of its supply at that moment.
-  - [`setMinBondPerDay`](contracts/src/LockoutFactory.sol#L103-L117): at or under that cap. A raise waits 24 hours after the last raise and at most doubles the floor; a cut takes effect at once. It applies to later seals.
+  - [`setMinBondPerDay`](contracts/src/LockoutFactory.sol#L103-L117): the floor stays at or below the `supply / 1000` cap set by `setToken`. The factory also requires at least 24 hours between raises and caps each raise at twice the current floor. Changes apply to later seals.
   - [`listAsset`](contracts/src/LockoutFactory.sol#L119-L127), [`setFeedOnce`](contracts/src/LockoutFactory.sol#L129-L133) and [`listPool`](contracts/src/LockoutFactory.sol#L144-L169): an 18-decimal stock, at most one 8-decimal feed for it, and USDG pools on Uniswap v3, MetaDEX, or Uniswap v4 without hooks or a dynamic fee. Nothing is ever unlisted or replaced.
 
 ## Agent tools
+
+### Hosted, read-only MCP
+
+Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its six tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy` and `preview_sell`. Quotes and previews accept tickers such as `NVDA` or token addresses. The [official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.lockoutgate/lockout-mcp) lists this URL under `remotes` in version `0.4.1`.
+
+### Local MCP
+
+To execute `buy` and `sell`, run `npx -y lockout-mcp@0.4.0` locally with the account's agent key.
 
 `mcp/` is `lockout-mcp`, an MCP server over stdio or Streamable HTTP that trades one account with its agent key.
 Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
@@ -241,7 +254,7 @@ bash contracts/script/install-deps.sh          # forge-std and OpenZeppelin at t
 (cd mcp && npm ci && npm test)
 ```
 
-`forge build` compiles with solc 0.8.35, Cancun, 200 optimizer runs and no IR ([`foundry.toml`](contracts/foundry.toml)). Sourcify holds the verified source of the three contracts; the bytes `forge build` writes are the bytes it recompiled:
+`forge build` compiles with solc 0.8.35, Cancun, 200 optimizer runs and no IR ([`foundry.toml`](contracts/foundry.toml)). Sourcify reports exact matches for all four contracts. The commands below compare the account runtime to the local build and display the other three matches.
 
 ```sh
 cd contracts
@@ -251,6 +264,7 @@ curl -s "$sourcify/0x451725A29F3Fa20d075CC171991b746d3406A757?fields=runtimeByte
   | jq -r .runtimeBytecode.recompiledBytecode | cmp - account.hex   # silent if equal
 curl -s "$sourcify/0xeAD444A07f59C89Fb4454F28854245D5D8E1f456" | jq '{match, runtimeMatch, creationMatch}'
 curl -s "$sourcify/0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42" | jq '{match, runtimeMatch, creationMatch}'
+curl -s "$sourcify/0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3" | jq '{match, runtimeMatch, creationMatch}'
 ```
 
 `lockout-mcp` is published from this repository by [`publish.yml`](.github/workflows/publish.yml), which runs `npm ci`, the build and the tests before `npm publish --provenance`. The registry keeps the provenance; this prints the repository, workflow and commit a release was built from:
@@ -270,7 +284,7 @@ curl -s "$(npm view lockout-mcp dist.attestations.url)" \
 | Each listed stock's Chainlink feed | The loss mark, the agent's eligibility and band, and `requireLiveFeed`. While a held stock's feed cannot be read, buys revert at gate 05 and the agent cannot trade that stock. |
 | Each stock token's issuer | `paused`, `oraclePaused` and the registry's `isBlocked` (gates 14 to 16). While an issuer pauses its token, it cannot be bought or sold anywhere, here included. |
 | The listed pools | Fill prices. The feed band bounds a fill; it never sets one. A MetaDEX pool's swap hook can raise that pool's fee, up to 10% on each side, or refuse its swaps; it cannot move the account's tokens. |
-| The factory owner | Which stocks, pools and feeds are listed (only ever added) and the bond floor for later seals |
+| The 48h `TimelockController` (`0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3`) | One proposer wallet schedules factory changes publicly. Anyone can execute them after the delay. These calls govern additions to the stock, pool and feed lists and the bond floor for later seals. |
 | `$LOCKOUT`'s `burn` | The emergency burn. The account checks the total supply after the call. |
 | Robinhood Chain's sequencer | Block time: the bell, the cooldown, feed age and the mint window are all measured against it |
 
