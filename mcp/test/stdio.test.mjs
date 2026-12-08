@@ -215,7 +215,20 @@ test('stdio tools cover rising fees, bounded submission and receipt recovery, an
   }
   try {
     await cli.connect(transport);
-    assert.deepEqual((await cli.listTools()).tools.map((tool) => tool.name).sort(), Object.keys(input).sort());
+    const listed = (await cli.listTools()).tools;
+    assert.deepEqual(listed.map((tool) => tool.name).sort(), Object.keys(input).sort());
+    for (const { name, description, annotations, inputSchema } of listed) {
+      const writable = name === 'buy' || name === 'sell';
+      assert(description?.trim().length >= 40, name);
+      assert(annotations?.title?.trim(), name);
+      assert.equal(annotations.readOnlyHint, !writable, name);
+      assert.equal(annotations.destructiveHint, writable, name);
+      assert.equal(annotations.idempotentHint, !writable, name);
+      assert.equal(annotations.openWorldHint, true, name);
+      for (const [parameter, schema] of Object.entries(inputSchema.properties ?? {})) {
+        assert(schema.description?.trim(), name + '.' + parameter);
+      }
+    }
     for (const name of Object.keys(input)) {
       if (name === 'sell') side = 'sell';
       const result = await call(name);

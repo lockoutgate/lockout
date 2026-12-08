@@ -1,6 +1,6 @@
 {
   "name": "lockout-mcp",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "mcpName": "io.github.lockoutgate/lockout-mcp",
   "private": false,
   "license": "MIT",

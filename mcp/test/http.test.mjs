@@ -77,18 +77,19 @@ async function connect(t, transport) {
   return client;
 }
 
-test('HTTP and stdio initialize and return the frozen 0.3.0 tool list', async (t) => {
+test('HTTP and stdio agree on tool metadata and preserve the frozen 0.3.0 tool shapes', async (t) => {
   const cli = await start(t, { LOCKOUT_AGENT_KEY_FILE: '' });
   const http = await connect(t, new StreamableHTTPClientTransport(new URL(cli.url)));
   const stdio = await connect(t, new StdioClientTransport({ command: process.execPath, args: [bin] }));
-  for (const client of [http, stdio]) assert.deepEqual(client.getServerVersion(), { name: 'lockout-mcp', version: '0.4.0' });
+  for (const client of [http, stdio]) assert.deepEqual(client.getServerVersion(), { name: 'lockout-mcp', version: '0.4.1' });
   const reference = await readFile(schemaPath, 'utf8');
   assert.equal(createHash('sha256').update(reference).digest('hex'),
     '2b90b12ce456b0a7cf8cf0abc8a1e810cce9487d502b9cfbcd525f18d37b2331');
-  for (const client of [http, stdio]) {
-    const { tools } = await client.listTools();
-    assert.equal(JSON.stringify(tools, null, 2) + '\n', reference);
-  }
+  const [httpTools, stdioTools] = await Promise.all([http.listTools(), stdio.listTools()]);
+  assert.deepEqual(httpTools.tools, stdioTools.tools);
+  const shape = (tools) => JSON.stringify(tools, (key, value) =>
+    key === 'description' || key === 'annotations' ? undefined : value, 2);
+  assert.equal(shape(httpTools.tools), shape(JSON.parse(reference)));
   assert.equal(cli.result.stdout, '');
   assert.equal(cli.result.stderr, 'lockout-mcp listening on ' + cli.url + '\n');
   cli.process.kill('SIGINT');
@@ -128,7 +129,7 @@ test('HTTP validates path, host, origin, authorization, method and body in order
   const accepted = await raw(server.url, { headers: { ...auth(token), host: 'localhost:8787', origin: 'http://[::1]:8787' } });
   assert.equal(accepted.status, 200);
   assert.equal(accepted.headers['mcp-session-id'], undefined);
-  assert.equal(JSON.parse(accepted.body).result.serverInfo.version, '0.4.0');
+  assert.equal(JSON.parse(accepted.body).result.serverInfo.version, '0.4.1');
 });
 
 test('unsafe binding and key configuration are refused before listening', async (t) => {

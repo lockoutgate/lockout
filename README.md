@@ -221,7 +221,7 @@ Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted
 
 ### Local MCP
 
-To execute `buy` and `sell`, run `npx -y lockout-mcp@0.4.0` locally with the account's agent key.
+To execute `buy` and `sell`, run `npx -y lockout-mcp@0.4.1` locally with the account's agent key.
 
 `mcp/` is `lockout-mcp`, an MCP server over stdio or Streamable HTTP that trades one account with its agent key.
 Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
