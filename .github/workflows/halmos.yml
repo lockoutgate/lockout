@@ -30,9 +30,9 @@ jobs:
       - name: Install contract dependencies
         run: bash script/install-deps.sh
       - name: Build contracts
-        run: forge build --offline
+        run: forge build
       - name: Run Foundry unit & invariant tests
-        run: forge test --offline --no-match-path 'test/fork/*'
+        run: forge test --no-match-path 'test/fork/*'
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
