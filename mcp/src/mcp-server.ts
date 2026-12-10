@@ -13,8 +13,8 @@ export function buildServer(trade: ReturnType<typeof makeTrader>): McpServer {
   const stock = z.string().refine((value) => isAddress(value), 'Expected an asset address')
     .describe('0x address of the listed equity token from markets. Use its address here.');
   const amount = z.string().max(100);
-  const usdgUnits = 'Use a raw 6-decimal integer string (25500000) or a decimal USDG string (25.5).';
-  const shareUnits = 'Use a raw 18-decimal integer string (250000000000000000) or a decimal share string (0.25).';
+  const usdgUnits = 'Include a decimal point for display USDG ("25.0" or "25.5" = $25 / $25.50). A plain integer without a decimal point is raw 6-decimal base units ("25" = 0.000025 USDG, "25000000" = $25).';
+  const shareUnits = 'Include a decimal point for display shares ("1.0" or "0.25"). A plain integer without a decimal point is raw 18-decimal base units ("1000000000000000000" = 1 share).';
   const poolRef = z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional()
     .describe('Optional 0x-prefixed bytes32 pool reference from quote or markets. Omit to use the highest-output passing pool when available.');
   const buyInput = { stock, usdgIn: amount.describe('USDG to spend. ' + usdgUnits), poolRef,

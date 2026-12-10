@@ -147,7 +147,9 @@ export async function prepare(
   const pool = poolRef === ZERO_REF ? null : await chain.pool(poolRef, head.number);
   return {
     order, state, prediction: {
-      ...result, amounts: tradeAmounts(side, result), poolRef, minOut: String(minOut),
+      ...result, blockNumber: Number(head.number),
+      requestedInput: side === 'buy' ? usd(input.amount) : shares(input.amount),
+      amounts: tradeAmounts(side, result), poolRef, minOut: String(minOut),
       minOutAmount: side === 'buy' ? shares(minOut) : usd(minOut), selection,
       venue: pool && pool.stock !== zeroAddress ? venueName(pool.venue) : null,
     },

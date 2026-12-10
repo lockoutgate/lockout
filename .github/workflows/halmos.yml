@@ -1,0 +1,43 @@
+name: Symbolic Verification (Halmos)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'contracts/**'
+      - '.github/workflows/halmos.yml'
+  pull_request:
+    paths:
+      - 'contracts/**'
+      - '.github/workflows/halmos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  halmos:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+      - name: Install contract dependencies
+        run: bash script/install-deps.sh
+      - name: Build contracts
+        run: forge build --offline
+      - name: Run Foundry unit & invariant tests
+        run: forge test --offline --no-match-path 'test/fork/*'
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Halmos
+        run: python -m pip install --upgrade pip halmos
+      - name: Run Halmos SMT symbolic verification
+        run: halmos --match-contract LockoutSymbolicTest --statistics
