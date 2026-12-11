@@ -28,7 +28,9 @@ metadata:
         description: Local JSONL file that records each sent transaction hash and its outcome.
 ---
 
-The account contract decides every order. This key sends its buys and sells through the same `buy()` and `sell()` the owner uses, under rules the owner sealed before the session. Nothing these tools do can loosen them.
+**Hosted read-only MCP.** Connect to `https://lockout.exchange/mcp` without an install, key, or gas. Use its read tools and `preview_buy` or `preview_sell` to inspect a proposed order. The hosted endpoint has no signing or sending tools.
+
+**Local signing.** Only local `lockout-mcp` with `LOCKOUT_AGENT_KEY_FILE` configured can sign and send real `buy` and `sell` transactions on Robinhood Chain mainnet. Each submitted transaction spends ETH on gas. The account contract applies the same sealed rules to the owner and the agent.
 
 What the account enforces on this key:
 - Buys run only while the session is sealed and before the bell (`unlockAt`). Once the account is halted, buys stay closed until the bell, whatever the price does next.
@@ -49,7 +51,7 @@ Order of calls:
 2. `markets`: listed assets and pools, feed age and pause flags, and the next mint window change.
 3. `quote`: the same order simulated on every listed pool, best output first, with its deviation from the feed.
 4. `preview_buy` or `preview_sell`: the account's verdict on one order, with no transaction. Without `poolRef`, the passing pool with the highest output is used (listed order breaks ties; if none passes, the first listed pool). Without a minimum, it comes from the preview and the session band, at least one raw unit. Integer amounts are raw units; add a decimal point for display units, so `"200.0"` is 200 USDG.
-5. `buy` or `sell`: send the order and read its receipt. A predicted rejection is still sent: the reverted transaction is the account's answer on chain, and the first buy over the loss limit has to be mined to record the halt. Every sent transaction costs gas.
+5. Before calling `buy` or `sell`, check the preview. If it returns `REJECTED_REVERT` or `REJECTED_HALT_LATCHED`, report the first gate, error, or latch reason the preview provides and end the attempt without sending. If the preview fails, report the failure without sending. Send an order that is predicted to revert or latch only if the user explicitly requests a mined rejection receipt or an onchain `LockoutTriggered` record and accepts the ETH gas cost. The local `buy` and `sell` tools can submit the transaction when called.
 
 Reading results:
 - `EXECUTED`: the trade event is in the receipt. For a sell, check `executed`, because a zero fill is possible. `halted: true` means this trade closed buys until the bell.

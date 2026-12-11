@@ -18,4 +18,4 @@ Include a decimal point for display units (`"5.0"` = 5 USDG, `"1.0"` = 1 share).
 node examples/verdict-record/index.mjs --replay verdict.json --amount 60.0
 ```
 
-The replay preserves the original observation block and verdict alongside the fresh verdict evaluated at the current head block (for example, showing an order over the `$50` per-trade cap reverting at gate 11 `OverPerTradeCap`).
+The replay preserves the original observation block and verdict alongside the fresh verdict at the current head. The account's tracked balance, open cost, and sealed rules decide which gate stops the order first. The same amount can produce `InsufficientTracked`, `OverPerTradeCap`, or `OverOpenCostCap` under different account states. The record includes the observed block and selected pool so you can compare results.

@@ -1,6 +1,6 @@
 {
   "name": "lockout",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Read, preview and trade Robinhood Chain stock tokens through one lockout account.",
   "author": { "name": "lockoutgate", "url": "https://github.com/lockoutgate" },
   "repository": "https://github.com/lockoutgate/lockout",
@@ -25,7 +25,7 @@
   "mcpServers": {
     "lockout": {
       "command": "npx",
-      "args": ["-y", "lockout-mcp@0.4.1"],
+      "args": ["-y", "lockout-mcp@0.4.2"],
       "env": {
         "LOCKOUT_FACTORY": "0xeAD444A07f59C89Fb4454F28854245D5D8E1f456",
         "LOCKOUT_LENS": "0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42",

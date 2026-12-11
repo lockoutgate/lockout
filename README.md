@@ -6,13 +6,14 @@
 
 <p align="center">
   <a href="https://repo.sourcify.dev/4663/0xeAD444A07f59C89Fb4454F28854245D5D8E1f456"><img alt="sourcify" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fsourcify.dev%2Fserver%2Fv2%2Fcontract%2F4663%2F0xeAD444A07f59C89Fb4454F28854245D5D8E1f456&query=%24.match&label=sourcify&style=flat&labelColor=07050d&color=b8924a"></a>
+  <a href="https://github.com/lockoutgate/lockout/actions/workflows/halmos.yml"><img alt="Halmos CI" src="https://img.shields.io/github/actions/workflow/status/lockoutgate/lockout/halmos.yml?label=Halmos%20CI&style=flat&labelColor=07050d"></a>
   <a href="https://www.npmjs.com/package/lockout-mcp"><img alt="npm lockout-mcp" src="https://img.shields.io/npm/v/lockout-mcp?style=flat&labelColor=07050d&color=b8924a"></a>
   <a href="https://doi.org/10.5281/zenodo.24622801"><img alt="DOI 10.5281/zenodo.24622801" src="https://img.shields.io/badge/DOI-10.5281%2Fzenodo.24622801-b8924a?style=flat&labelColor=07050d"></a>
   <a href="https://doi.org/10.17605/OSF.IO/PA3MN"><img alt="OSF 10.17605/OSF.IO/PA3MN" src="https://img.shields.io/badge/OSF-10.17605%2FOSF.IO%2FPA3MN-b8924a?style=flat&labelColor=07050d"></a>
   <a href="https://huggingface.co/datasets/lockoutgate/rhc-equity-feeds-30d"><img alt="HF Dataset" src="https://img.shields.io/badge/HF%20Dataset-lockoutgate%2Frhc--equity--feeds--30d-2a2150?style=flat&labelColor=07050d"></a>
   <a href="https://huggingface.co/datasets/lockoutgate/3model-mainnet-week1"><img alt="Week 1 3-Model Dataset" src="https://img.shields.io/badge/Dataset-Week%201%203--Model-2a2150?style=flat&labelColor=07050d"></a>
   <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.lockoutgate/lockout-mcp"><img alt="MCP Registry" src="https://img.shields.io/badge/MCP%20Registry-io.github.lockoutgate%2Flockout--mcp-2a2150?style=flat&labelColor=07050d"></a>
-  <a href="https://glama.ai/mcp/servers/lockoutgate/lockout"><img alt="Glama" src="https://img.shields.io/badge/Glama-listed-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://glama.ai/mcp/servers/lockoutgate/lockout"><img alt="Glama A" src="https://img.shields.io/badge/Glama-A-2a2150?style=flat&labelColor=07050d"></a>
   <a href="https://lobehub.com/mcp/lockoutgate-lockout"><img alt="LobeHub" src="https://img.shields.io/badge/LobeHub-MCP-2a2150?style=flat&labelColor=07050d"></a>
   <a href="https://mcpservers.org/servers/lockoutgate/lockout"><img alt="mcpservers.org" src="https://img.shields.io/badge/mcpservers.org-listed-2a2150?style=flat&labelColor=07050d"></a>
   <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-2a2150?style=flat&labelColor=07050d"></a>
@@ -22,9 +23,21 @@
   <a href="https://lockout.exchange">Site</a> · <a href="https://lockout.exchange/#live">Try a gate live</a> · <a href="https://lockout.exchange/mcp">Remote MCP</a> · <a href="https://lockout.exchange/#sessions">Bench</a> · <a href="https://lockout.exchange/#datasheet">Datasheet</a> · <a href="https://lockout.exchange/paper/">Paper</a> · <a href="#verify-the-bytes">Verify the bytes</a>
 </p>
 
-lockout is a stock-token account on Robinhood Chain for an owner who lets an AI agent trade. Before a session the owner calls `seal()` with ten rules, a bell (`unlockAt`) and a $LOCKOUT bond. Until the bell the rules only tighten, and every buy, the agent's or the owner's own, goes through the same `buy()` and its 21 gates. The buy that meets the loss limit trades nothing and halts the account; from then until the bell every buy reverts, while the account can still sell: the owner's sells under four checks, the agent's inside the feed band. `contracts/` holds the factory, the account and a read-only Lens. `mcp/` is `lockout-mcp`, the MCP server that gives an agent seven tools on one account.
+## Quickstart · Find the first gate
 
-Run the [live gate probe](https://lockout.exchange/#live) in about five seconds without a wallet to see how an order fares against the 21 buy gates in a mainnet `eth_call`. Connect a Streamable HTTP client to [the read-only MCP](https://lockout.exchange/mcp) without an install or a key.
+Preview an order without a wallet, model API key, or gas. Each path gives the verdict at the account's live state.
+
+1. **Browser.** Run the [live gate probe](https://lockout.exchange/#live) in about five seconds to see which of the 21 buy gates stops the order first.
+2. **MCP.** Add `https://lockout.exchange/mcp` to a Streamable HTTP client and call `preview_buy` or `preview_sell`.
+3. **JSON.** Run the [verdict record example](examples/verdict-record/) with Node.js 20 or newer to capture the observation block, parsed input, selected pool, and verdict.
+
+```sh
+node examples/verdict-record/index.mjs --stock AMD --amount 5.0
+```
+
+For a buy, `"5.0"` is 5 USDG and `"5"` is 5 raw units (`0.000005 USDG`). The result depends on the account's tracked balance, cooldown, and sealed rules.
+
+lockout is a stock-token account on Robinhood Chain for an owner who lets an AI agent trade. Before a session the owner calls `seal()` with ten rules, a bell (`unlockAt`) and a $LOCKOUT bond. Until the bell the rules only tighten, and every buy, the agent's or the owner's own, goes through the same `buy()` and its 21 gates. The buy that meets the loss limit trades nothing and halts the account; from then until the bell every buy reverts, while the account can still sell: the owner's sells under four checks, the agent's inside the feed band. `contracts/` holds the factory, the account and a read-only Lens. `mcp/` is `lockout-mcp`, the MCP server that gives an agent seven tools on one account.
 
 On the [Bench](https://lockout.exchange/#sessions), three operator accounts seal the same rules each trading day, one agent each: Claude Sonnet 5.5, GPT-6.2 Sol and Gemini 4 Hydrogen. Every word, tool call and receipt of each session is there to replay.
 
@@ -55,6 +68,8 @@ Robinhood Chain, chain id `4663`, deployed in block `123592326`.
 [`createAccount(agent)`](contracts/src/LockoutFactory.sol#L80-L86) clones the implementation (OpenZeppelin `Clones`) for the caller, who becomes the account's owner, and names the agent key; the agent cannot be the owner. The factory keeps the lists every account reads live: listed stocks, their USDG pools on Uniswap v3, MetaDEX and Uniswap v4, one Chainlink feed per stock, the bond token and its per-day floor. Its `usdg`, `registry`, `accountImplementation` and the three venue addresses are immutable. The account enforces the rules. The Lens only reads: [`previewBuy` and `previewSell`](contracts/src/LockoutLens.sol#L78-L115) run the account's own `simulateBuy` and `simulateSell` and return the gate that would stop an order, and [`accountState`](contracts/src/LockoutLens.sol#L131) and [`markets`](contracts/src/LockoutLens.sol#L210-L217) gather a page's or an agent's reads into one call. Nothing upgrades, and the factory owner has no function that reaches into an account.
 
 ## The seal
+
+For a first seal on Robinhood Chain, fund the account with USDG trading principal and hold the `$LOCKOUT` session bond in the owner wallet (`seal()` pulls it on approval). Fund the owner wallet with ETH for setup and session transactions and the agent wallet with ETH for trades. `release()` after the bell returns the bond in full. An early `emergencyWithdraw()` burns the full bond. Check the [bond token `0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA`](https://robin.etherscan.io/token/0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA) and [official pool `0x30699669098850963f20b1cfd30dcb8bd3bb0cef`](https://www.geckoterminal.com/robinhood/pools/0x30699669098850963f20b1cfd30dcb8bd3bb0cef) by address before acquiring the token.
 
 [`seal(rules, unlockAt, bond)`](contracts/src/LockoutAccount.sol#L171-L204) opens a session:
 
@@ -217,11 +232,11 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 
 ### Hosted, read-only MCP
 
-Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its six tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy` and `preview_sell`. Quotes and previews accept tickers such as `NVDA` or token addresses. The [official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.lockoutgate/lockout-mcp) lists this URL under `remotes` in version `0.4.1`.
+Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its six tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy` and `preview_sell`. Quotes and previews accept tickers such as `NVDA` or token addresses. This release's [Registry manifest](server.json) pairs MCP Registry `0.4.3` with npm `0.4.2` and lists the hosted URL under `remotes`.
 
 ### Local MCP
 
-To execute `buy` and `sell`, run `npx -y lockout-mcp@0.4.1` locally with the account's agent key.
+To execute `buy` and `sell`, run `npx -y lockout-mcp@0.4.2` locally with the account's agent key. These calls submit transactions and spend ETH on gas. Follow the [agent procedure](mcp/skill/SKILL.md) before sending.
 
 `mcp/` is `lockout-mcp`, an MCP server over stdio or Streamable HTTP that trades one account with its agent key.
 Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
@@ -244,6 +259,8 @@ In Claude Code it also installs as a plugin with the skill: `/plugin marketplace
 
 [`config.ts`](mcp/src/config.ts) reads `LOCKOUT_FACTORY`, `LOCKOUT_LENS` and `LOCKOUT_ACCOUNT`; `LOCKOUT_AGENT_KEY_FILE`, an absolute path, is needed only to trade; `LOCKOUT_RPC_URL` replaces the public endpoint. A trade comes back `EXECUTED`, `REJECTED_HALT_LATCHED` or `REJECTED_REVERT`. [`mcp/README.md`](mcp/README.md) covers the settings, FIG. 3 and how to read the three; [`mcp/skill/SKILL.md`](mcp/skill/SKILL.md) is the procedure for the agent.
 
+**Listings.** [DefiLlama · 9616](https://defillama.com/protocol/lockout) · [HoodL2](https://hoodl2.com/entity/lockout) · [ERC-8004 #26906](https://erc-8004.quicknode.com/agents/robinhood-mainnet/26906) · [ClawHub](https://clawhub.ai/lockoutgate/skills/lockout-mcp) · [skills.sh](https://www.skills.sh/lockoutgate/lockout/lockout-mcp).
+
 ## Verify the bytes
 
 You need Foundry, Node.js 20 or newer, git, curl and jq.
@@ -252,6 +269,12 @@ You need Foundry, Node.js 20 or newer, git, curl and jq.
 bash contracts/script/install-deps.sh          # forge-std and OpenZeppelin at the commits it names
 (cd contracts && forge build && forge test --no-match-path 'test/fork/*')
 (cd mcp && npm ci && npm test)
+```
+
+The [Halmos CI run](https://github.com/lockoutgate/lockout/actions/runs/48533938210) passed all seven `check_*` invariants across 74 paths with `bounds: []`. These bounded symbolic checks cover the invariants in [`LockoutSymbolic.t.sol`](contracts/test/symbolic/LockoutSymbolic.t.sol). They run against Foundry mock fixtures and do not replace an independent third-party review. The [workflow](.github/workflows/halmos.yml) pins Halmos 0.3.3 and Foundry v1.7.1. From `contracts/`, run the same contract's SMT checks with:
+
+```sh
+halmos --match-contract LockoutSymbolicTest --statistics
 ```
 
 `forge build` compiles with solc 0.8.35, Cancun, 200 optimizer runs and no IR ([`foundry.toml`](contracts/foundry.toml)). Sourcify reports exact matches for all four contracts. The commands below compare the account runtime to the local build and display the other three matches.

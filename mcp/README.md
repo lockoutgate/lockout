@@ -11,7 +11,7 @@
   <a href="https://doi.org/10.17605/OSF.IO/PA3MN"><img alt="OSF 10.17605/OSF.IO/PA3MN" src="https://img.shields.io/badge/OSF-10.17605%2FOSF.IO%2FPA3MN-b8924a?style=flat&labelColor=07050d"></a>
   <a href="https://huggingface.co/datasets/lockoutgate/rhc-equity-feeds-30d"><img alt="HF Dataset" src="https://img.shields.io/badge/HF%20Dataset-lockoutgate%2Frhc--equity--feeds--30d-2a2150?style=flat&labelColor=07050d"></a>
   <a href="https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.lockoutgate/lockout-mcp"><img alt="MCP Registry" src="https://img.shields.io/badge/MCP%20Registry-io.github.lockoutgate%2Flockout--mcp-2a2150?style=flat&labelColor=07050d"></a>
-  <a href="https://glama.ai/mcp/servers/lockoutgate/lockout"><img alt="Glama" src="https://img.shields.io/badge/Glama-listed-2a2150?style=flat&labelColor=07050d"></a>
+  <a href="https://glama.ai/mcp/servers/lockoutgate/lockout"><img alt="Glama A" src="https://img.shields.io/badge/Glama-A-2a2150?style=flat&labelColor=07050d"></a>
   <a href="https://lobehub.com/mcp/lockoutgate-lockout"><img alt="LobeHub" src="https://img.shields.io/badge/LobeHub-MCP-2a2150?style=flat&labelColor=07050d"></a>
   <a href="https://mcpservers.org/servers/lockoutgate/lockout"><img alt="mcpservers.org" src="https://img.shields.io/badge/mcpservers.org-listed-2a2150?style=flat&labelColor=07050d"></a>
   <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-2a2150?style=flat&labelColor=07050d"></a>
@@ -26,7 +26,13 @@
   <a href="../README.md#verify-the-bytes">Verify the bytes</a>
 </p>
 
-lockout-mcp puts seven tools in an agent's hands for one lockout account on Robinhood Chain, signed with the agent's own key. The owner seals the rules first: a loss limit, size caps, a bell and a $LOCKOUT bond. The agent reads them, previews each order against the account's own gates, and sends its buys and sells through the same `buy()` and `sell()` the owner uses. Every answer is read from the receipt: executed, halted by the loss latch, or reverted at a numbered gate. Nothing the server does can loosen the rules.
+## First verdict
+
+Use the [live gate probe](https://lockout.exchange/#live), the [hosted read-only MCP](https://lockout.exchange/mcp), or the [JSON verdict example](../examples/verdict-record/) to inspect an order without a wallet, model API key, or gas. The preview shows the first applicable gate at the observed block. For a buy, `"5.0"` is 5 USDG and `"5"` is 5 raw units.
+
+The local package provides seven tools for one lockout account on Robinhood Chain. Configure an agent key to send real `buy` and `sell` transactions with ETH gas. The [first-seal checklist](../README.md#the-seal) lists the funds and official addresses an owner needs.
+
+The [Halmos CI run](https://github.com/lockoutgate/lockout/actions/runs/48533938210) passed seven bounded symbolic checks across 74 paths. Find the protocol on [DefiLlama · 9616](https://defillama.com/protocol/lockout) and [HoodL2](https://hoodl2.com/entity/lockout), its identity at [ERC-8004 #26906](https://erc-8004.quicknode.com/agents/robinhood-mainnet/26906), and the agent procedure on [ClawHub](https://clawhub.ai/lockoutgate/skills/lockout-mcp) and [skills.sh](https://www.skills.sh/lockoutgate/lockout/lockout-mcp).
 
 Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
 
@@ -105,7 +111,7 @@ LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456 LOCKOUT_LENS=0xfbCAcd
 
 On loopback the server answers only requests whose `Host` is loopback, and it refuses requests that carry any other `Origin`. Each request is answered on its own, with no session, and trades from every request still go out one at a time through one key. Off loopback, serve it behind HTTPS or on a private network, so the token never crosses the wire in clear text.
 
-The package ships [`skill/SKILL.md`](skill/SKILL.md), the procedure for the agent: read the session, preview, send, read the result.
+The package ships [`skill/SKILL.md`](skill/SKILL.md), the procedure for reading the session, checking a preview, and deciding whether to send.
 
 ## One buy
 
@@ -115,7 +121,7 @@ The package ships [`skill/SKILL.md`](skill/SKILL.md), the procedure for the agen
 
 <sub>FIG. 3. `buy`, from `src/tools/trade.ts`, `src/tools/preview.ts` and `src/verdict.ts`. A diagram of the steps; it shows no amounts.</sub>
 
-A predicted rejection is still sent: the reverted transaction is the account's answer on chain, and the buy that meets the loss limit has to be mined to record the halt. Every sent transaction costs gas. The reply carries the preview taken before sending (`prediction`) and whether the receipt agrees with it (`predictionMatched`).
+Check `preview_buy` or `preview_sell` before calling `buy` or `sell`. On `REJECTED_REVERT` or `REJECTED_HALT_LATCHED`, report the gate, error, or latch reason the preview provides and end the attempt without sending. Submit that order only if the user explicitly requests a mined rejection receipt or an onchain `LockoutTriggered` record and accepts the ETH gas cost. The local tools can send a transaction when called, including when their internal preview predicts rejection. The reply carries that `prediction` and whether the receipt agrees with it (`predictionMatched`).
 
 ## Tools
 

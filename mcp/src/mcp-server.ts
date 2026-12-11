@@ -9,7 +9,7 @@ import type { makeTrader } from './tools/trade.js';
 import type { Side } from './verdict.js';
 
 export function buildServer(trade: ReturnType<typeof makeTrader>): McpServer {
-  const server = new McpServer({ name: 'lockout-mcp', version: '0.4.1' });
+  const server = new McpServer({ name: 'lockout-mcp', version: '0.4.2' });
   const stock = z.string().refine((value) => isAddress(value), 'Expected an asset address')
     .describe('0x address of the listed equity token from markets. Use its address here.');
   const amount = z.string().max(100);
