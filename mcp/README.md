@@ -30,7 +30,7 @@
 
 Use the [live gate probe](https://lockout.exchange/#live), the [hosted read-only MCP](https://lockout.exchange/mcp), or the [JSON verdict example](../examples/verdict-record/) to inspect an order without a wallet, model API key, or gas. The preview shows the first applicable gate at the observed block. For a buy, `"5.0"` is 5 USDG and `"5"` is 5 raw units.
 
-The local package provides seven tools for one lockout account on Robinhood Chain. Configure an agent key to send real `buy` and `sell` transactions with ETH gas. The [first-seal checklist](../README.md#the-seal) lists the funds and official addresses an owner needs.
+The local package provides seven tools for one lockout account on Robinhood Chain. Configure an agent key to send real `buy` and `sell` transactions with ETH gas. [Check your first seal](https://lockout.exchange/#lock) with USDG, the [$LOCKOUT bond token](https://ponsfamily.com/launchpad/0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA) and ETH on Robinhood Chain (4663). The [first-seal checklist](../README.md#the-seal) links the official addresses.
 
 The [Halmos CI run](https://github.com/lockoutgate/lockout/actions/runs/48533938210) passed seven bounded symbolic checks across 74 paths. Find the protocol on [DefiLlama · 9616](https://defillama.com/protocol/lockout) and [HoodL2](https://hoodl2.com/entity/lockout), its identity at [ERC-8004 #26906](https://erc-8004.quicknode.com/agents/robinhood-mainnet/26906), and the agent procedure on [ClawHub](https://clawhub.ai/lockoutgate/skills/lockout-mcp) and [skills.sh](https://www.skills.sh/lockoutgate/lockout/lockout-mcp).
 
@@ -55,7 +55,7 @@ cast wallet new | awk '$1 == "Private" {print $3}' > agent.key && chmod 600 agen
 cast wallet address --private-key "$(cat agent.key)"     # the address the owner names as the agent
 ```
 
-2. **Open the account.** The owner, with their own wallet, creates the account on the lock page (`https://lockout.exchange/#lock`) with that address as the agent, deposits USDG, seals the rules, and sends the agent a little ETH for gas.
+2. **Open the account.** At [Lock](https://lockout.exchange/#lock), choose the agent, how much USDG to add and the bell. Check the wallet shortfalls before signing. Fund the agent separately with ETH for trades. Release after the bell returns the bond. An early emergency withdrawal burns it.
 3. **Add the server** to the agent's client. It runs over stdio and needs Node.js 20 or newer.
 
 Claude Code:
@@ -128,14 +128,16 @@ Check `preview_buy` or `preview_sell` before calling `buy` or `sell`. On `REJECT
 | Tool | Takes | Returns |
 |---|---|---|
 | `account_status` | nothing | The session, the bell, the rules, positions, and the loss left before the limit |
-| `markets` | nothing | Listed stocks and pools, feed age and pause flags, and the next mint window change |
+| `markets` | nothing | Tickers, token addresses, pools, session feeds, pause flags and the next mint window change |
 | `quote` | `stock`, `side`, `amount` | The order simulated on every listed pool, best output first, with its distance from the feed price |
 | `preview_buy` | `stock`, `usdgIn`, `poolRef`?, `minSharesOut`? | The account's verdict on one buy, with no transaction |
 | `preview_sell` | `stock`, `sharesIn`, `poolRef`?, `minUsdgOut`? | The account's verdict on one sell, with no transaction |
-| `buy` | as `preview_buy` | The buy sent with the agent key, and its verdict from the receipt |
-| `sell` | as `preview_sell` | The sell sent with the agent key, and its verdict from the receipt |
+| `buy` | as `preview_buy`, address only | The buy sent with the agent key, and its verdict from the receipt |
+| `sell` | as `preview_sell`, address only | The sell sent with the agent key, and its verdict from the receipt |
 
-- Amounts are strings. An integer is raw units; add a decimal point for display units, so `"200.0"` is 200 USDG.
+- Quote and preview with a token address or unique listed ticker. Verify the returned `stock` address before using it to sign.
+- Amounts are strings. `"25"` means 25 raw units. Both `"25.0"` and `"25000000"` mean 25 USDG.
+- `openCostHeadroomUsdg` uses stored cost. `lossHeadroomUsdg` tracks daily loss. `buyAmountCeilingUsdg` also checks the balance and single-buy cap. A pending rebase can change cost. Check `buyRestrictions` and preview the amount.
 - Without `poolRef`, the passing pool with the highest output is used; if none passes, the first listed pool.
 - Without a minimum, it comes from the preview and the session's `maxSlippageBps`, at least one raw unit.
 
@@ -167,9 +169,12 @@ When the server cannot get that far, the tool returns an error and no verdict:
 <sub>FIG. 2. From the access checks in `LockoutAccount.sol` and `LockoutFactory.sol`: solid gold arrows move tokens, thin arrows call, dashed arrows read.</sub>
 
 - Call anything but `buy` and `sell`. `seal`, `tighten`, `manualHalt`, `setAgent`, `depositUsdg`, `withdraw`, `sweep` and `emergencyWithdraw` revert with `NotOwner()`. No tool here sends them.
-- Trade outside a sealed session: buys revert at gate 01 and sells at sell gate 04. Agent sells still work between the bell and `release()`.
+- Trade outside a sealed session: buys revert at gate 01 and sells at sell gate 04. Agent sells can still pass after a halt and between the bell and `release()`.
 - Buy before the bell once the account is halted: gate 03.
-- Trade a stock without a live feed. The feed must be no older than `maxFeedAgeSec` and at most 90,000 s, its oracle not paused, and `maxSlippageBps` above 0; each fill must land within `maxSlippageBps` of the feed price.
-- Receive tokens. The account pays only its owner.
+- Trade a stock without a live session feed. The oracle must be unpaused. Feed age must be within `maxFeedAgeSec`, capped at 90,000 seconds even if set to zero. Zero `maxSlippageBps` disables the agent.
+
+Without a registered session feed, a holding uses open cost and its open loss is excluded from daily loss. Selling realizes a gain or loss. Gains on cost carried into the seal do not offset session losses. The owner can buy it with a positive minimum if the other gates pass, even with `requireLiveFeed` on. A registered holding with no valid price can instead cause a gate 05 halt or revert. A stale positive price still counts.
+
+At 200, 9,999 and 10,000 bps the agent sell floor is 98%, 0.01% and 0% of feed value. The live feed and order minimum still apply. Zero bps disables agent trades. Owner sells have no feed floor.
 
 The owner can clear this key while the session is sealed, never swap in another. Keep the key file on the machine that runs the server, mode `600`; the server reads it only to sign, and refuses to send when the key is the owner's or no longer the account's agent.

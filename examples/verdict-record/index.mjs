@@ -17,6 +17,7 @@ function usage() {
     '  - Include a decimal point for display units ("5.0" = 5 USDG, "1.0" = 1 share).',
     '  - Plain integers without a decimal point are raw base units ("5" = 0.000005 USDG).',
     '  - No wallet, private key, gas, or model API key is required.',
+    '  - Check first-seal funding separately at https://lockout.exchange/#lock.',
   ].join('\n');
 }
 
@@ -85,7 +86,20 @@ async function capture({ endpoint, side, stock, amount, account, poolRef, minOut
     sessionId: status.sessionId,
     sealed: status.sealed,
     halted: status.halted,
-    blockNumber: verdict.blockNumber ?? status.blockNumber,
+    blockNumber: verdict.blockNumber ?? null,
+    resolvedStock: verdict.stock ?? null,
+    // These reads run in parallel. Each observation keeps its own block.
+    limits: {
+      blockNumber: status.blockNumber ?? null,
+      trackedUsdg: status.trackedUsdg ?? null,
+      maxPerTradeUsdg: status.rules?.maxPerTradeUsdg ?? null,
+      openCostBasisUsdg: status.openCostBasisUsdg ?? null,
+      openCostHeadroomUsdg: status.openCostHeadroomUsdg ?? null,
+      lossHeadroomUsdg: status.lossHeadroomUsdg ?? null,
+      buyAmountCeilingUsdg: status.buyAmountCeilingUsdg ?? null,
+      buyRestrictions: status.buyRestrictions ?? null,
+      agentSellFloorBps: status.agentSellFloorBps ?? null,
+    },
     order: { side, stock, amount, ...(poolRef ? { poolRef } : {}), ...(minOut ? { minOut } : {}) },
     requestedInput: verdict.requestedInput ?? null,
     verdict: {
@@ -128,6 +142,8 @@ async function main() {
         capturedAt: prior.capturedAt,
         blockNumber: prior.blockNumber,
         order: prior.order,
+        resolvedStock: prior.resolvedStock ?? null,
+        limits: prior.limits ?? null,
         requestedInput: prior.requestedInput,
         outcome: prior.verdict.outcome,
         gateIndex: prior.verdict.gateIndex,
@@ -138,6 +154,8 @@ async function main() {
         capturedAt: current.capturedAt,
         blockNumber: current.blockNumber,
         order: current.order,
+        resolvedStock: current.resolvedStock ?? null,
+        limits: current.limits ?? null,
         requestedInput: current.requestedInput,
         outcome: current.verdict.outcome,
         gateIndex: current.verdict.gateIndex,

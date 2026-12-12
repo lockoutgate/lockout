@@ -48,6 +48,11 @@ export class Chain {
     return decodeFunctionResult({ abi, functionName, args, data: result }) as T;
   }
 
+  // The HTTP worker batches the same pinned calls over its RPC transport.
+  calls<T>(requests: [Address, Abi, string, readonly unknown[], Hex][]) {
+    return Promise.all(requests.map((request) => this.call<T>(...request)));
+  }
+
   async check(): Promise<Head> {
     if (BigInt(await this.rpc.request<Hex>('eth_chainId')) !== BigInt(CHAIN_ID)) {
       throw new ToolError('RPC chain ID must be 4663');

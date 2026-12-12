@@ -2,20 +2,15 @@ import { readFile } from 'node:fs/promises';
 import { formatUnits, isAddressEqual, zeroAddress, type Hex } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
 import { ToolError } from './config.js';
-import { accountAbi, lensAbi, type Market, type State } from './contracts.js';
+import { accountAbi, lensAbi, type State } from './contracts.js';
 import { chainId, cliAddress, readChain, registeredHead, safeError } from './read-cli.js';
-import { amount, remaining } from './tools/read.js';
+import { accountHeadroom, agentMaxAge, amount, marketRows, usd } from './tools/read.js';
 
 const eastern = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'long', hourCycle: 'h23',
 });
 const date = (timestamp: bigint) => new Date(Number(timestamp) * 1000);
 const utc = (timestamp: bigint) => date(timestamp).toISOString();
-function usdg(value: bigint) {
-  const cents = (value + 5000n) / 10000n;
-  return { raw: value.toString(), formatted: (cents / 100n) + '.' + (cents % 100n).toString().padStart(2, '0') + ' USDG' };
-}
-
 function status(s: State) {
   if (s.sessionBroken) return 'BROKEN';
   if (s.sealed_ && s.halted) return 'LATCHED';
@@ -66,24 +61,26 @@ export async function doctor(args: string[]) {
     }
     const balance = BigInt(await chain.rpc.request<Hex>('eth_getBalance', [state.agent, block]));
     section = 'feeds';
-    const [markets, maxFeedAge] = await Promise.all([
-      chain.call<Market[]>(lens, lensAbi, 'markets', state.sealed_ ? [state.rules] : [], block),
+    const [markets, ageCap] = await Promise.all([
+      marketRows(chain, state, block),
       chain.call<bigint>(account, accountAbi, 'AGENT_MAX_FEED_AGE', [], block),
     ]);
-    const fresh = markets.filter(({ feed, gates }) => feed !== zeroAddress && gates.answer > 0n && gates.age <= maxFeedAge).length;
+    const maxFeedAge = agentMaxAge(state, Number(ageCap));
+    const fresh = markets.filter(({ feed, answer, age }) => feed !== zeroAddress && answer > 0n && age <= maxFeedAge).length;
     section = 'mint window';
     const [outside, next] = await chain.call<[boolean, bigint]>(lens, lensAbi, 'mintWindow', [now], block);
     const unlockAt = state.unlockAt ? { utc: utc(state.unlockAt), et: eastern.format(date(state.unlockAt)) } : null;
-    const gate17Applies = state.rules.blockOutsideMintWindow;
-    const headroom = phase === 'LATCHED' ? { message: 'buys closed until the bell' } : state.sealed_ ? {
-      gate12: usdg(remaining(state.rules.maxOpenCostBasisUsdg, state.positions.reduce((sum, p) => sum + p.cost, 0n))),
-      gate05: usdg(remaining(state.rules.maxDailyLossUsdg, state.effectiveTotalLossUsdg)),
-    } : undefined;
+    const limits = accountHeadroom(state, now);
+    const gate17Applies = limits.cost !== null && state.rules.blockOutsideMintWindow;
+    const headroom = !state.sealed_ ? undefined : limits.cost === null ? { message: 'bell reached' }
+      : state.halted || state.sessionBroken ? { message: 'buys closed until the bell' } : {
+        gate12: usd(limits.cost), gate05: usd(limits.loss), buyRestrictions: limits.buyRestrictions,
+      };
     const snapshot = {
       rpc: { chainId: id, block: Number(block), time: utc(now), latencyMs },
       account: { address: account, factory, lens, status: phase, sessionId: String(state.sessionId), unlockAt },
       agent: { address: state.agent, balance: amount(balance, 18, 'ETH'), key: keyMatch },
-      feeds: { fresh, listed: markets.length, maxAgeSeconds: Number(maxFeedAge) },
+      feeds: { fresh, listed: markets.length, maxAgeSeconds: maxFeedAge },
       mintWindow: { open: !outside, next: next ? utc(next) : null, gate17Applies },
       headroom,
     };
@@ -97,7 +94,8 @@ export async function doctor(args: string[]) {
         (gate17Applies ? ' · gate 17 applies' : ''),
     ];
     if (headroom) lines.push('headroom · ' + ('message' in headroom ? headroom.message :
-      'gate 12 ' + headroom.gate12.formatted + ' · gate 05 ' + headroom.gate05.formatted));
+      'gate 12 ' + headroom.gate12.formatted + ' · gate 05 ' + headroom.gate05.formatted +
+      (headroom.buyRestrictions.length ? ' · ' + headroom.buyRestrictions.join(', ') : '')));
     const output = json ? JSON.stringify(snapshot) : lines.join('\n');
     if (secret && output.toLowerCase().includes(secret)) throw new ToolError('Could not print the account report');
     console.log(output);

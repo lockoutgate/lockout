@@ -10,7 +10,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { mnemonicToAccount } from 'viem/accounts';
 import {
   decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeEventTopics, encodeFunctionResult,
-  fromRlp, keccak256, numberToHex, parseTransaction, zeroAddress,
+  fromRlp, keccak256, numberToHex, parseAbi, parseTransaction, zeroAddress,
 } from 'viem';
 import { accountAbi, factoryAbi, lensAbi } from '../dist/contracts.js';
 import { Rpc } from '../dist/rpc.js';
@@ -23,6 +23,7 @@ const lens = '0x0000000000000000000000000000000000000002';
 const factory = '0x0000000000000000000000000000000000000003';
 const account = '0x0000000000000000000000000000000000000004';
 const stock = '0x0000000000000000000000000000000000000005';
+const symbolAbi = parseAbi(['function symbol() view returns (string)']);
 const ref = '0x' + '0a'.repeat(32);
 const hash = '0x' + '0b'.repeat(32);
 const noop = '0x00000000';
@@ -150,7 +151,7 @@ test('stdio tools cover rising fees, bounded submission and receipt recovery, an
       return { result: mode === 'no-receipt' ? null : receipt };
     }
     const [{ to, data }] = params;
-    const abi = isEqual(to, lens) ? lensAbi : isEqual(to, factory) ? factoryAbi : accountAbi;
+    const abi = isEqual(to, lens) ? lensAbi : isEqual(to, factory) ? factoryAbi : isEqual(to, stock) ? symbolAbi : accountAbi;
     const { functionName, args } = decodeFunctionData({ abi, data });
     const rejection = encodeErrorResult({ abi: accountAbi, errorName: 'OverPerTradeCap' });
     let result;
@@ -159,6 +160,9 @@ test('stdio tools cover rising fees, bounded submission and receipt recovery, an
       case 'factory': result = factory; break;
       case 'accountState': result = { ...state, agent: mode === 'revoked' ? zeroAddress : agent }; break;
       case 'markets': result = [{ stock, feed: stock, poolRefs: [ref], gates, agentCanBuy: true, agentCanSell: true }]; break;
+      case 'sessionFeed': result = stock; break;
+      case 'listedAssets': result = [stock]; break;
+      case 'symbol': result = 'ACME'; break;
       case 'mintWindow': result = [false, 3000n]; break;
       case 'chainGates': result = gates; break;
       case 'poolRefsOf': result = [ref]; break;
@@ -229,11 +233,28 @@ test('stdio tools cover rising fees, bounded submission and receipt recovery, an
         assert(schema.description?.trim(), name + '.' + parameter);
       }
     }
+    // Both signing tools reject tickers before the first RPC or access to the signing path.
+    for (const name of ['buy', 'sell']) {
+      for (const invalid of ['ACME', '0x1234', '0xaB' + 'ab'.repeat(19)]) {
+        const rejected = await cli.callTool({ name, arguments: { ...input[name], stock: invalid } });
+        assert(rejected.isError);
+        assert.match(rejected.content[0].text, /token address/);
+      }
+    }
+    assert.equal(target.families.length + fallback.families.length, 0);
+    assert.equal(signedTxs.length, 0);
+    await assert.rejects(readFile(logFile), { code: 'ENOENT' });
     for (const name of Object.keys(input)) {
       if (name === 'sell') side = 'sell';
       const result = await call(name);
       assert(!result.isError, name + ' should succeed');
       assert(result.structuredContent);
+      if (name === 'markets') assert.equal(result.structuredContent.assets[0].symbol, 'ACME');
+      if (['quote', 'preview_buy', 'preview_sell'].includes(name)) {
+        const resolved = await cli.callTool({ name, arguments: { ...input[name], stock: 'aCmE' } });
+        assert.equal(resolved.structuredContent.stock, stock);
+        assert.deepEqual(resolved.structuredContent, result.structuredContent);
+      }
     }
     mode = 'reject';
     side = 'buy';

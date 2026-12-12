@@ -77,11 +77,11 @@ async function connect(t, transport) {
   return client;
 }
 
-test('HTTP and stdio agree on tool metadata and preserve the frozen 0.3.0 tool shapes', async (t) => {
+test('HTTP and stdio preserve the 0.3.0 shapes with explicit read and signing stock patterns', async (t) => {
   const cli = await start(t, { LOCKOUT_AGENT_KEY_FILE: '' });
   const http = await connect(t, new StreamableHTTPClientTransport(new URL(cli.url)));
   const stdio = await connect(t, new StdioClientTransport({ command: process.execPath, args: [bin] }));
-  for (const client of [http, stdio]) assert.deepEqual(client.getServerVersion(), { name: 'lockout-mcp', version: '0.4.2' });
+  for (const client of [http, stdio]) assert.deepEqual(client.getServerVersion(), { name: 'lockout-mcp', version: '0.4.3' });
   const reference = await readFile(schemaPath, 'utf8');
   assert.equal(createHash('sha256').update(reference).digest('hex'),
     '2b90b12ce456b0a7cf8cf0abc8a1e810cce9487d502b9cfbcd525f18d37b2331');
@@ -89,7 +89,14 @@ test('HTTP and stdio agree on tool metadata and preserve the frozen 0.3.0 tool s
   assert.deepEqual(httpTools.tools, stdioTools.tools);
   const shape = (tools) => JSON.stringify(tools, (key, value) =>
     key === 'description' || key === 'annotations' ? undefined : value, 2);
-  assert.equal(shape(httpTools.tools), shape(JSON.parse(reference)));
+  const expected = JSON.parse(reference);
+  for (const { name, inputSchema } of expected) {
+    if (inputSchema.properties.stock) {
+      inputSchema.properties.stock.pattern = name === 'buy' || name === 'sell'
+        ? '^0x[0-9a-fA-F]{40}$' : '^0x[0-9a-fA-F]{40}$|^(?!0[xX])[A-Za-z0-9][A-Za-z0-9._-]{0,31}$';
+    }
+  }
+  assert.equal(shape(httpTools.tools), shape(expected));
   assert.equal(cli.result.stdout, '');
   assert.equal(cli.result.stderr, 'lockout-mcp listening on ' + cli.url + '\n');
   cli.process.kill('SIGINT');
@@ -129,7 +136,7 @@ test('HTTP validates path, host, origin, authorization, method and body in order
   const accepted = await raw(server.url, { headers: { ...auth(token), host: 'localhost:8787', origin: 'http://[::1]:8787' } });
   assert.equal(accepted.status, 200);
   assert.equal(accepted.headers['mcp-session-id'], undefined);
-  assert.equal(JSON.parse(accepted.body).result.serverInfo.version, '0.4.2');
+  assert.equal(JSON.parse(accepted.body).result.serverInfo.version, '0.4.3');
 });
 
 test('unsafe binding and key configuration are refused before listening', async (t) => {
@@ -185,6 +192,11 @@ test('HTTP callers share the injected trade function and its queue', async (t) =
   const server = await serveHttp({ host: '127.0.0.1', port: 0, env: {}, trade });
   t.after(() => server.close());
   const clients = await Promise.all([0, 1].map(() => connect(t, new StreamableHTTPClientTransport(new URL(server.url)))));
+  for (const [name, args] of [['buy', { usdgIn: '1.0' }], ['sell', { sharesIn: '1.0' }]]) {
+    const result = await clients[0].callTool({ name, arguments: { stock: 'ACME', ...args } });
+    assert.equal(result.isError, true);
+  }
+  assert.deepEqual(calls, [], 'invalid tickers must never enter the trade queue');
   const results = await Promise.all(clients.map((client, i) =>
     client.callTool({ name: 'buy', arguments: { stock, usdgIn: String(i + 1) } })));
   assert.deepEqual(results.map(({ structuredContent }) => structuredContent.amount), ['1', '2']);

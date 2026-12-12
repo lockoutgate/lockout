@@ -4,7 +4,7 @@
 
 See which rule stops an order first. Run the [live browser probe](https://lockout.exchange/#live) in about five seconds, or connect a Streamable HTTP client to the [hosted read-only MCP](https://lockout.exchange/mcp) and call `preview_buy` or `preview_sell`.
 
-With Node.js 20 or newer, run the [JSON verdict example](verdict-record/) from the repository root to capture the observation block, parsed input, selected pool, and verdict. Replay it with another amount to compare the first failed gate at a fresh block.
+With Node.js 20 or newer, run the [JSON verdict example](verdict-record/) from the repository root to capture the token address, parsed input, selected pool, limits and verdict. The account and verdict each carry their own block. Replay it with another amount to compare the first failed gate at a fresh block.
 
 ```sh
 node examples/verdict-record/index.mjs --stock AMD --amount 5.0 --out verdict.json
@@ -12,6 +12,8 @@ node examples/verdict-record/index.mjs --replay verdict.json --amount 60.0
 ```
 
 For a buy, `"5.0"` means 5 USDG and `"5"` means 5 raw units (`0.000005 USDG`). The result depends on the live account. Tracked balance, cooldown, and size caps can stop an order at different gates.
+
+For your own account, [check first-seal funding](https://lockout.exchange/#lock). The example only reads. Enter a listed ticker or its address for a preview. Signing a trade locally requires the verified token address.
 
 ## Model-driven examples (provider API key)
 

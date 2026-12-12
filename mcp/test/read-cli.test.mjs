@@ -36,8 +36,10 @@ const baseState = { exists: true, sealed_: true, halted: false, sessionBroken: f
 const gates = { paused: false, oraclePaused: false, blocked: false, registrySkipped: true, outsideWindow: false,
   feedRequiredOrStale: false, agentNeedsLiveFeed: false, answer: 999n, age: 60n };
 const ticker = { stock, feed: stock, gates, poolRefs: [hash], agentCanBuy: true, agentCanSell: true };
-const markets = [ticker, { ...ticker, feed: zeroAddress }, { ...ticker, gates: { ...gates, age: 61n } },
-  { ...ticker, gates: { ...gates, answer: 0n } }];
+const markets = [ticker,
+  { ...ticker, stock: '0x' + '11'.repeat(20) },
+  { ...ticker, stock: '0x' + '22'.repeat(20), gates: { ...gates, age: 61n } },
+  { ...ticker, stock: '0x' + '33'.repeat(20), gates: { ...gates, answer: 0n } }];
 
 async function fixture(t, reply) {
   const requested = [];
@@ -89,10 +91,11 @@ function calls(method, params, values = {}) {
   const [{ to, data }, tag] = params;
   assert.equal(tag, head.number);
   const abi = to === FACTORY ? factoryAbi : to === LENS ? lensAbi : accountAbi;
-  const { functionName } = decodeFunctionData({ abi, data });
+  const { functionName, args } = decodeFunctionData({ abi, data });
   const output = new Map([
     ['isAccount', values.registered ?? true], ['factory', values.lensFactory ?? FACTORY],
     ['accountState', values.state ?? baseState], ['AGENT_MAX_FEED_AGE', 60n], ['markets', markets],
+    ['sessionFeed', args?.[0] === markets[1].stock ? zeroAddress : stock],
     ['mintWindow', [true, now + 3600n]],
   ]);
   assert(output.has(functionName), 'Unexpected contract call ' + functionName);
@@ -107,8 +110,8 @@ test('doctor uses default deployments and reads one pinned account, feed list an
   assert.match(result.out, /agent .*0\.1234 ETH/);
   assert.match(result.out, /1 of 4 listed stocks/);
   assert.match(result.out, /mint window · closed .*gate 17 applies/);
-  assert.match(result.out, /gate 12 59\.50 USDG · gate 05 2\.20 USDG/);
-  assert.equal(f.requested.filter(({ method }) => method === 'eth_call').length, 6);
+  assert.match(result.out, /gate 12 59\.496 USDG · gate 05 2\.195 USDG/);
+  assert.equal(f.requested.filter(({ method }) => method === 'eth_call').length, 9);
   const json = await f.run(['doctor', '--json'], { LOCKOUT_ACCOUNT: account });
   const report = JSON.parse(json.out);
   assert.equal(report.account.address, account);
@@ -118,8 +121,8 @@ test('doctor uses default deployments and reads one pinned account, feed list an
   assert.deepEqual(report.feeds, { fresh: 1, listed: 4, maxAgeSeconds: 60 });
   assert.equal(report.mintWindow.open, false);
   assert.equal(report.mintWindow.gate17Applies, true);
-  assert.deepEqual(report.headroom.gate12, { raw: '59496000', formatted: '59.50 USDG' });
-  assert.deepEqual(report.headroom.gate05, { raw: '2195000', formatted: '2.20 USDG' });
+  assert.deepEqual(report.headroom.gate12, { raw: '59496000', formatted: '59.496 USDG' });
+  assert.deepEqual(report.headroom.gate05, { raw: '2195000', formatted: '2.195 USDG' });
   assert.equal((await f.run(['doctor'])).code, 2);
 });
 
@@ -133,6 +136,12 @@ test('doctor distinguishes latched, released, open and broken states and rejects
   let r = await f.run(['doctor', '--account', account], { LOCKOUT_AGENT_KEY_FILE: keyPath });
   assert.match(r.out, / · key matches/);
   const state = (change) => { values = { state: { ...baseState, ...change } }; };
+  state({ positions: [{ ...position, cost: 126_925_059n, pending: true }] });
+  const pending = JSON.parse((await f.run(['doctor', '--account', account, '--json'])).out);
+  assert.deepEqual(pending.headroom.gate12, { raw: '8074941', formatted: '8.074941 USDG' });
+  assert.deepEqual(pending.headroom.buyRestrictions, ['REBASE_PENDING']);
+  state({ unlockAt: now });
+  assert.match((await f.run(['doctor', '--account', account])).out, /headroom · bell reached/);
   state({ halted: true });
   assert.match((await f.run(['doctor', '--account', account])).out, /LATCHED[\s\S]+headroom · buys closed until the bell/);
   state({ sessionBroken: true, halted: true });

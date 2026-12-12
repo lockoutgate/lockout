@@ -35,7 +35,7 @@ Preview an order without a wallet, model API key, or gas. Each path gives the ve
 node examples/verdict-record/index.mjs --stock AMD --amount 5.0
 ```
 
-For a buy, `"5.0"` is 5 USDG and `"5"` is 5 raw units (`0.000005 USDG`). The result depends on the account's tracked balance, cooldown, and sealed rules.
+For a buy, `"5.0"` is 5 USDG and `"5"` is 5 raw units (`0.000005 USDG`). Check `stock` in the preview against `markets`. The account's tracked balance, cooldown and sealed rules can change the verdict. [Check first-seal funding](https://lockout.exchange/#lock).
 
 lockout is a stock-token account on Robinhood Chain for an owner who lets an AI agent trade. Before a session the owner calls `seal()` with ten rules, a bell (`unlockAt`) and a $LOCKOUT bond. Until the bell the rules only tighten, and every buy, the agent's or the owner's own, goes through the same `buy()` and its 21 gates. The buy that meets the loss limit trades nothing and halts the account; from then until the bell every buy reverts, while the account can still sell: the owner's sells under four checks, the agent's inside the feed band. `contracts/` holds the factory, the account and a read-only Lens. `mcp/` is `lockout-mcp`, the MCP server that gives an agent seven tools on one account.
 
@@ -69,7 +69,9 @@ Robinhood Chain, chain id `4663`, deployed in block `123592326`.
 
 ## The seal
 
-For a first seal on Robinhood Chain, fund the account with USDG trading principal and hold the `$LOCKOUT` session bond in the owner wallet (`seal()` pulls it on approval). Fund the owner wallet with ETH for setup and session transactions and the agent wallet with ETH for trades. `release()` after the bell returns the bond in full. An early `emergencyWithdraw()` burns the full bond. Check the [bond token `0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA`](https://robin.etherscan.io/token/0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA) and [official pool `0x30699669098850963f20b1cfd30dcb8bd3bb0cef`](https://www.geckoterminal.com/robinhood/pools/0x30699669098850963f20b1cfd30dcb8bd3bb0cef) by address before acquiring the token.
+[Choose a bell and check your wallet](https://lockout.exchange/#lock) on Robinhood Chain (4663). Bring the USDG you want to add, the [$LOCKOUT bond token `0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA` on Pons](https://ponsfamily.com/launchpad/0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA) and ETH for owner calls. Approve your lockout account for each amount it needs. An agent pays for its own trades in ETH.
+
+`release()` after the bell returns the bond. An early `emergencyWithdraw()` burns it in full.
 
 [`seal(rules, unlockAt, bond)`](contracts/src/LockoutAccount.sol#L171-L204) opens a session:
 
@@ -95,8 +97,9 @@ function seal(Rules calldata next, uint64 bell, uint256 bond) external locked on
 ```
 
 - The bell is at least `MIN_SEAL_DURATION` (1 hours) and at most `MAX_SEAL_DURATION` (7 days) away.
-- The bond is `minBondPerDay × ceil((unlockAt − now) / 1 day)` in $LOCKOUT, counted as the balance the account actually received.
+- The minimum bond is `minBondPerDay × ceil((unlockAt − now) / 1 day)` in $LOCKOUT, counted as the balance the account actually received.
 - The session uses the feeds the factory had set when it was sealed; a feed set later counts from the next session ([`sessionFeed`](contracts/src/LockoutAccount.sol#L521-L525)).
+- Without a registered session feed, open loss on that stock is excluded from daily loss. Its cost still uses the open cap. Selling realizes a gain or loss. Gains on cost carried into the seal do not offset session losses. The owner can buy with a positive minimum and the other gates clear, even with `requireLiveFeed` on. The agent cannot buy or sell it.
 - While sealed, [`setAgent`](contracts/src/LockoutAccount.sol#L164-L169) can only clear the agent, never name a new one.
 
 The ten rules, and what [`tighten(rules)`](contracts/src/LockoutAccount.sol#L206-L224) accepts while sealed. Anything else reverts with `CannotLoosenWhileSealed()`, and every accepted call runs the halt check at once.
@@ -142,11 +145,13 @@ Every buy runs [`_buy`](contracts/src/LockoutAccount.sol#L341-L370) and [`_buyOr
 | 20 | `sharesOut == 0 \|\| sharesOut < minSharesOut` | `MinOutNotMet()` | [365](contracts/src/LockoutAccount.sol#L365) |
 | 21 | `fill above feed band` | `SlippageVsFeedExceeded()` | [368](contracts/src/LockoutAccount.sol#L368) |
 
-Gate 05 has two outcomes. If the effective loss has reached `maxDailyLossUsdg`, the buy does not revert: it latches the halt and returns with nothing bought (next section). Otherwise, if a held stock's feed cannot be read, the buy reverts with `MarkUnavailable(address)`.
+At gate 05, a measured loss at the daily limit latches the halt with zero fill. Otherwise a held stock with a registered but unreadable feed can cause `MarkUnavailable(address)`. A stale positive price still counts. A pending rebase can change stored cost at the first valid reading in a successful call.
 
 The agent key's buys and sells also need, for that stock ([`agentEligible`](contracts/src/lib/MarketChecks.sol#L31-L35)): a feed answer no older than `maxFeedAgeSec`, capped at `AGENT_MAX_FEED_AGE` (90,000 s, which also stands in for 0); the token's oracle not paused; and `maxSlippageBps` above 0. So the agent cannot trade a stock that has no feed.
 
-A sell runs [`_sell`](contracts/src/LockoutAccount.sol#L419-L445): seven gates. The owner's sells meet four of them: an amount, a tracked balance, a listed pool and the owner's own minimum. The agent's meet all seven: a sealed session, a live feed and a fill inside `maxSlippageBps` of the feed price.
+A sell runs [`_sell`](contracts/src/LockoutAccount.sol#L419-L445): seven gates. The owner's sells meet four of them: an amount, a tracked balance, a listed pool and the owner's own minimum. Agent sells also need a seal and a live feed. They can still pass after a halt and between the bell and release.
+
+The agent sell floor is `(10,000 − maxSlippageBps) / 10,000` of feed value. At 200 bps it is 98%. At 9,999 it is 0.01%. At 10,000 it is 0%, with the live feed and order minimum still required. Zero bps disables agent trades. The owner’s sell has no feed floor.
 
 | Gate | Stops when | Error | Line | Owner's sells |
 |---|---|---|---|---|
@@ -180,7 +185,7 @@ if (_effectiveLoss(mark.unrealized) >= rules.maxDailyLossUsdg) {
 }
 ```
 
-- The effective loss is the open positions' loss at their feed prices plus any realized loss, less any realized gain ([`_effectiveLoss`](contracts/src/LockoutAccount.sol#L608-L617)).
+- The effective loss is the loss on positions with a readable session price plus any realized loss, less any realized gain ([`_effectiveLoss`](contracts/src/LockoutAccount.sol#L608-L617)).
 - The buy that finds it at the limit trades nothing. Its transaction succeeds, sets `halted` and emits `LockoutTriggered(sessionId, 2, …)`.
 - From then until the bell every buy, the owner's included, stops at gate 03 with `AccountHalted()`. Nothing clears `halted` before `release()`.
 - The same check runs after every trade and every `tighten()` ([`_trip`](contracts/src/LockoutAccount.sol#L619-L627)). Its reasons: realized loss at the limit (1), effective loss at the limit (2), `maxConsecutiveLosses` losing sells in a row (3), `maxTradesPerSession` buys (4). The owner can halt by hand with `manualHalt()` (5); `emergencyWithdraw()` halts with 6.
@@ -188,7 +193,7 @@ if (_effectiveLoss(mark.unrealized) >= rules.maxDailyLossUsdg) {
 
 ## Ending a session
 
-After the bell anyone can call [`release()`](contracts/src/LockoutAccount.sol#L243-L255). The session ends, `halted` clears, and the bond goes back to the owner in full, whether or not the account halted.
+After the bell anyone can call [`release()`](contracts/src/LockoutAccount.sol#L243-L255). The session ends, `halted` clears, and the owner gets the remaining bond back. Halting alone burns nothing.
 
 Before the bell the owner's only way out is [`emergencyWithdraw(token, amount)`](contracts/src/LockoutAccount.sol#L262-L280):
 
@@ -232,11 +237,13 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 
 ### Hosted, read-only MCP
 
-Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its six tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy` and `preview_sell`. Quotes and previews accept tickers such as `NVDA` or token addresses. This release's [Registry manifest](server.json) pairs MCP Registry `0.4.3` with npm `0.4.2` and lists the hosted URL under `remotes`.
+Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its six tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy` and `preview_sell`. Quotes and previews accept tickers such as `NVDA` or token addresses. This release's [Registry manifest](server.json) pairs MCP Registry `0.4.4` with npm `0.4.3` and lists the hosted URL under `remotes`.
 
 ### Local MCP
 
-To execute `buy` and `sell`, run `npx -y lockout-mcp@0.4.2` locally with the account's agent key. These calls submit transactions and spend ETH on gas. Follow the [agent procedure](mcp/skill/SKILL.md) before sending.
+To execute `buy` and `sell`, run `npx -y lockout-mcp@0.4.3` locally with the account's agent key. These calls submit transactions and spend ETH on gas. Use the verified token address from the preview for either call. Follow the [agent procedure](mcp/skill/SKILL.md) before sending.
+
+`account_status` separates `lossHeadroomUsdg` from `openCostHeadroomUsdg`. The latter uses stored cost. `buyAmountCeilingUsdg` takes the least of tracked USDG, the per-trade cap and open cost headroom. Check `buyRestrictions` and preview every order. The balance check at gate 07 comes before the cost check at gate 12.
 
 `mcp/` is `lockout-mcp`, an MCP server over stdio or Streamable HTTP that trades one account with its agent key.
 Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
@@ -304,9 +311,9 @@ curl -s "$(npm view lockout-mcp dist.attestations.url)" \
 
 | You rely on | For |
 |---|---|
-| Each listed stock's Chainlink feed | The loss mark, the agent's eligibility and band, and `requireLiveFeed`. While a held stock's feed cannot be read, buys revert at gate 05 and the agent cannot trade that stock. |
+| Each listed stock's Chainlink feed | The loss mark, the agent's eligibility and band, and `requireLiveFeed`. If a registered feed fails on a holding, gate 05 can latch or revert. The agent cannot trade that stock. |
 | Each stock token's issuer | `paused`, `oraclePaused` and the registry's `isBlocked` (gates 14 to 16). While an issuer pauses its token, it cannot be bought or sold anywhere, here included. |
-| The listed pools | Fill prices. The feed band bounds a fill; it never sets one. A MetaDEX pool's swap hook can raise that pool's fee, up to 10% on each side, or refuse its swaps; it cannot move the account's tokens. |
+| The listed pools | Fill prices. The feed band can reject a fill. Owner sales have no feed floor. A MetaDEX pool's swap hook can raise that pool's fee, up to 10% on each side, or refuse its swaps; it cannot move the account's tokens. |
 | The 48h `TimelockController` (`0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3`) | One proposer wallet schedules factory changes publicly. Anyone can execute them after the delay. These calls govern additions to the stock, pool and feed lists and the bond floor for later seals. |
 | `$LOCKOUT`'s `burn` | The emergency burn. The account checks the total supply after the call. |
 | Robinhood Chain's sequencer | Block time: the bell, the cooldown, feed age and the mint window are all measured against it |

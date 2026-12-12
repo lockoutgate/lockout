@@ -4,12 +4,38 @@ import { ToolError } from '../config.js';
 import { RpcError } from '../rpc.js';
 import { EMPTY_SELECTOR, errorInfo, verdict, type Side, type Verdict } from '../verdict.js';
 import { measureSale } from './sale-measurement.js';
-import { deviation, shares, tradeAmounts, usd, venueName } from './read.js';
+import { agentSellFloorBps, deviation, parseAmount, shares, tradeAmounts, usd, venueName } from './read.js';
+import { parseStock, resolveStock } from './stock.js';
 
 export type Order = { stock: Address; amount: bigint; poolRef?: Hex; minOut?: bigint };
 type FixedOrder = Required<Order>;
 type BuyResult = [number, number, Hex, number, bigint];
 type SellResult = [number, number, Hex, bigint, bigint];
+
+type OrderInput = {
+  stock: string; poolRef?: string; usdgIn?: string; sharesIn?: string; minSharesOut?: string; minUsdgOut?: string;
+};
+
+export function orderAmounts(side: Side, input: OrderInput) {
+  const buy = side === 'buy';
+  const min = buy ? input.minSharesOut : input.minUsdgOut;
+  return {
+    amount: parseAmount((buy ? input.usdgIn : input.sharesIn)!, buy ? 6 : 18),
+    minOut: min === undefined ? undefined : parseAmount(min, buy ? 18 : 6),
+    poolRef: input.poolRef?.toLowerCase() as Hex | undefined,
+  };
+}
+
+export async function readOrder(chain: Chain, side: Side, input: OrderInput | { stock: string; amount: string }) {
+  const asset = parseStock(input.stock);
+  const amounts = 'amount' in input ? { amount: parseAmount(input.amount, side === 'buy' ? 6 : 18) }
+    : orderAmounts(side, input);
+  const head = await chain.check();
+  const stock = await resolveStock(chain, asset, head.number);
+  const order = { stock, ...amounts };
+  if ('amount' in input) return quote(chain, head, side, order);
+  return (await prepare(chain, head, side, order)).prediction;
+}
 
 export function defaultMinOut(output: bigint, bps: number) {
   const value = output * BigInt(10_000 - bps) / 10_000n;
@@ -145,9 +171,11 @@ export async function prepare(
   const result = selected && originalMin === minOut
     ? selected.result : await evaluate(chain, side, state, order, head.number, head.timestamp);
   const pool = poolRef === ZERO_REF ? null : await chain.pool(poolRef, head.number);
+  const passedSellFeed = result.outcome === 'EXECUTED' || result.gateIndex === 6 || result.gateIndex === 7;
   return {
     order, state, prediction: {
-      ...result, blockNumber: Number(head.number),
+      ...result, stock: order.stock, blockNumber: Number(head.number),
+      ...(side === 'sell' ? { agentSellFloorBps: passedSellFeed ? agentSellFloorBps(state) : null } : {}),
       requestedInput: side === 'buy' ? usd(input.amount) : shares(input.amount),
       amounts: tradeAmounts(side, result), poolRef, minOut: String(minOut),
       minOutAmount: side === 'buy' ? shares(minOut) : usd(minOut), selection,
