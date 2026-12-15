@@ -5,7 +5,8 @@ import { dirname, join, resolve } from 'node:path';
 import { getAddress, isAddress, type Hex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
-import { FACTORY as factory, LENS as lens } from './mainnet.js';
+import { selection } from './config.js';
+import { readChain, safeError } from './read-cli.js';
 
 const clients = ['claude-code', 'claude-desktop', 'codex', 'cursor'] as const;
 export const usage = 'Usage: lockout-mcp init [--key-file <path>] [--account <address>] ' +
@@ -75,7 +76,7 @@ function keyFile(file: string, force: boolean) {
   return key;
 }
 
-export function init(args: string[]) {
+export async function init(args: string[]) {
   let parsed: ReturnType<typeof options>;
   try { parsed = options(args); }
   catch (error) {
@@ -84,6 +85,17 @@ export function init(args: string[]) {
   }
   const { file, account, client, force, help } = parsed;
   if (help) { console.log(usage); return 0; }
+  let factory, lens;
+  try {
+    if (isAddress(account)) {
+      const chain = readChain(account);
+      await chain.check();
+      ({ factory, lens } = chain.config);
+    } else ({ factory, lens } = selection());
+  } catch (error) {
+    console.error(safeError(error));
+    return 1;
+  }
   let key: Hex;
   let address: string;
   try {

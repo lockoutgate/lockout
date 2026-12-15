@@ -1,12 +1,12 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { keccak256, numberToHex, type Address, type Hex } from 'viem';
-import { Chain, accountAbi, blockTag, encode } from '../contracts.js';
+import { Chain, contractsFor, blockTag, encode } from '../contracts.js';
 import { CHAIN_ID, readSigner, ToolError } from '../config.js';
 import { RpcError } from '../rpc.js';
 import { journal } from '../journal.js';
 import { classifyReceipt, type Receipt, type Side, type Verdict } from '../verdict.js';
 import { evaluate, prepare, type Order } from './preview.js';
-import { tradeAmounts } from './read.js';
+import { identity, tradeAmounts } from './read.js';
 
 export const FIXED_GAS = 1_500_000n;
 const SUBMISSION_LOOKUP_MS = 5_000;
@@ -47,7 +47,8 @@ export function makeTrader() {
 
 async function execute(chain: Chain, side: Side, input: Order) {
   const head = await chain.check();
-  const { account } = chain.config;
+  const { account, version } = chain.config;
+  const { accountAbi } = contractsFor(version);
   const signer = await readSigner(chain.config.keyFile);
   const state = await chain.state(head.number);
   const owner = await chain.call<Address>(account, accountAbi, 'owner', [], head.number);
@@ -101,10 +102,10 @@ async function execute(chain: Chain, side: Side, input: Order) {
       try { replay = await evaluate(chain, side, { agent: signer.address, halted }, order, blockTag(previous)); }
       catch { /* A replay failure cannot change the receipt outcome. */ }
     }
-    const result = classifyReceipt(side, account, receipt, halted, replay);
+    const result = classifyReceipt(side, account, receipt, halted, replay, version);
     await journal(chain.config, side, order, hash, 'confirmed', result);
     return {
-      ...result, amounts: tradeAmounts(side, result), poolRef: order.poolRef, minOut: String(order.minOut),
+      ...identity(chain), ...result, amounts: tradeAmounts(side, result), poolRef: order.poolRef, minOut: String(order.minOut),
       minOutAmount: prediction.minOutAmount, venue: prediction.venue, selection: prediction.selection, gasLimit: numberToHex(gas), prediction,
       predictionMatched: result.outcome === prediction.outcome && result.executed === prediction.executed
         && result.gateIndex === prediction.gateIndex && result.reason === prediction.reason

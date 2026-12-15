@@ -2,7 +2,7 @@
 
 Capture a portable JSON verdict for a single proposed order against a live `lockout` account, then replay that same record with a different order size on a later block.
 
-Requires Node.js 20+ only — no wallet, private key, gas, or model API key.
+Requires Node.js 20+ only. No wallet, private key, gas, or model API key.
 
 ## Capture a verdict
 

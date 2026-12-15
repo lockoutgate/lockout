@@ -12,6 +12,7 @@ import { privateKeyToAddress } from 'viem/accounts';
 import { accountAbi, factoryAbi, lensAbi, Chain } from '../dist/contracts.js';
 import { FACTORY, FACTORY_BLOCK, LENS } from '../dist/mainnet.js';
 import { runWatch } from '../dist/watch.js';
+import { created, factoryReads, isFactory, owner } from './fixtures/created.mjs';
 
 const bin = fileURLToPath(new URL('../dist/server.js', import.meta.url));
 const account = getAddress('0xf53269b7e3d292d8cddae97e3ada8de3eeb3c93b');
@@ -80,6 +81,7 @@ async function fixture(t, reply) {
 
 function calls(method, params, values = {}) {
   if (method === 'eth_chainId') return { result: values.chainId ?? '0x1237' };
+  if (method === 'eth_getLogs' && params[0].address === FACTORY) return { result: [created(account, block - 3n, agent)] };
   if (method === 'eth_getBlockByNumber') return {
     result: { ...head, number: params[0] === 'latest' ? head.number : params[0] },
   };
@@ -90,10 +92,10 @@ function calls(method, params, values = {}) {
   assert.equal(method, 'eth_call');
   const [{ to, data }, tag] = params;
   assert.equal(tag, head.number);
-  const abi = to === FACTORY ? factoryAbi : to === LENS ? lensAbi : accountAbi;
+  const abi = isFactory(to) ? factoryAbi : to === LENS ? lensAbi : accountAbi;
   const { functionName, args } = decodeFunctionData({ abi, data });
   const output = new Map([
-    ['isAccount', values.registered ?? true], ['factory', values.lensFactory ?? FACTORY],
+    ['isAccount', to === FACTORY && (values.registered ?? true)], ['factory', values.lensFactory ?? FACTORY], ['owner', owner],
     ['accountState', values.state ?? baseState], ['AGENT_MAX_FEED_AGE', 60n], ['markets', markets],
     ['sessionFeed', args?.[0] === markets[1].stock ? zeroAddress : stock],
     ['mintWindow', [true, now + 3600n]],
@@ -111,7 +113,7 @@ test('doctor uses default deployments and reads one pinned account, feed list an
   assert.match(result.out, /1 of 4 listed stocks/);
   assert.match(result.out, /mint window · closed .*gate 17 applies/);
   assert.match(result.out, /gate 12 59\.496 USDG · gate 05 2\.195 USDG/);
-  assert.equal(f.requested.filter(({ method }) => method === 'eth_call').length, 9);
+  assert.equal(f.requested.filter(({ method }) => method === 'eth_call').length, 11 + factoryReads);
   const json = await f.run(['doctor', '--json'], { LOCKOUT_ACCOUNT: account });
   const report = JSON.parse(json.out);
   assert.equal(report.account.address, account);
@@ -184,8 +186,8 @@ test('watch finds the creation event and decodes, sorts and deduplicates the six
     const [{ address, topics, fromBlock }] = params;
     if (address === FACTORY) {
       assert.equal(BigInt(fromBlock), FACTORY_BLOCK);
-      assert.equal(getAddress('0x' + topics[2].slice(-40)), account);
-      return { result: [{ ...events[0] }] };
+      assert.equal(topics, undefined);
+      return { result: [created(account, first, agent)] };
     }
     assert.equal(address, account);
     assert.equal(topics[0].length, 6);
@@ -206,7 +208,7 @@ test('watch finds the creation event and decodes, sorts and deduplicates the six
   assert.match(human.out, /SellExecuted.*sharesPaid=1 shares.*tradePnl=-1\.2 USDG/);
   assert.match(human.out, /LockoutTriggered.*MTM LOSS/);
   assert.equal((await f.run(['watch', account, '--interval', '4'])).code, 2);
-  assert.equal(f.requested.filter(({ method, params }) => method === 'eth_getLogs' && params[0].address === FACTORY).length, 1);
+  assert.equal(f.requested.filter(({ method, params }) => method === 'eth_getLogs' && params[0].address === FACTORY).length, 2);
 });
 
 test('watch splits a capped log response and resumes from the same block after a failed round', async (t) => {
@@ -214,7 +216,7 @@ test('watch splits a capped log response and resumes from the same block after a
   let failNext = false;
   const ranges = [];
   const f = await fixture(t, (method, params) => {
-    if (method !== 'eth_getLogs') return calls(method, params);
+    if (method !== 'eth_getLogs' || params[0].address === FACTORY) return calls(method, params);
     const [{ fromBlock, toBlock }] = params;
     const start = BigInt(fromBlock), end = BigInt(toBlock);
     ranges.push([start, end]);

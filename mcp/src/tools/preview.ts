@@ -1,10 +1,10 @@
 import { decodeErrorResult, zeroAddress, type Address, type Hex } from 'viem';
-import { Chain, ZERO_REF, accountAbi, encode, lensAbi, type ChainGates, type Head, type State } from '../contracts.js';
+import { Chain, ZERO_REF, contractsFor, encode, type ChainGates, type Head, type State } from '../contracts.js';
 import { ToolError } from '../config.js';
 import { RpcError } from '../rpc.js';
 import { EMPTY_SELECTOR, errorInfo, verdict, type Side, type Verdict } from '../verdict.js';
 import { measureSale } from './sale-measurement.js';
-import { agentSellFloorBps, deviation, parseAmount, shares, tradeAmounts, usd, venueName } from './read.js';
+import { agentSellFloorBps, deviation, holdingMarks, identity, orderFeed, parseAmount, shares, tradeAmounts, usd, venueName } from './read.js';
 import { parseStock, resolveStock } from './stock.js';
 
 export type Order = { stock: Address; amount: bigint; poolRef?: Hex; minOut?: bigint };
@@ -44,6 +44,7 @@ export function defaultMinOut(output: bigint, bps: number) {
 
 async function simulationData(chain: Chain, side: Side, caller: Address, order: FixedOrder, block: Hex) {
   const method = side === 'buy' ? 'simulateBuy' : 'simulateSell';
+  const { accountAbi } = contractsFor(chain.config.version);
   const data = encode(accountAbi, method, [caller, order.stock, order.amount, order.minOut, order.poolRef]);
   try {
     await chain.rpc.request('eth_call', [{ to: chain.config.account, data }, block]);
@@ -55,10 +56,11 @@ async function simulationData(chain: Chain, side: Side, caller: Address, order: 
 }
 
 export async function evaluate(
-  chain: Chain, side: Side, state: Pick<State, 'agent' | 'halted'>,
+  chain: Chain, side: Side, state: State | Pick<State, 'agent' | 'halted'>,
   order: FixedOrder, block: Hex, time?: Hex,
 ): Promise<Verdict> {
-  const { account, lens } = chain.config;
+  const { account, lens, version } = chain.config;
+  const { accountAbi, lensAbi } = contractsFor(version);
   const args = [account, state.agent, order.stock, order.amount, order.minOut, order.poolRef];
   const info = await chain.call<BuyResult | SellResult>(
     lens, lensAbi, side === 'buy' ? 'previewBuy' : 'previewSell', args, block);
@@ -67,6 +69,10 @@ export async function evaluate(
   let detail: { errorName: string; args: readonly unknown[] | undefined } | undefined;
   try { detail = decodeErrorResult({ abi: accountAbi, data }); } catch { /* Unknown swap error. */ }
   const mismatch = () => new ToolError('Lens and account simulation disagree');
+  // For a rejected predecessor replay, fetch the holdings at that predecessor.
+  // A selector alone cannot establish which holding blocked this order.
+  const before = side === 'buy' && version === 'v2' && index === 5 ?
+    ('positions' in state ? state : await chain.state(block)) : undefined;
 
   if (kind === 1) {
     let raw = data;
@@ -77,7 +83,14 @@ export async function evaluate(
     } else if (index !== 255) throw mismatch();
     const actual = raw.length >= 10 ? raw.slice(0, 10) : EMPTY_SELECTOR;
     if (actual.toLowerCase() !== selector.toLowerCase()) throw mismatch();
-    return verdict(side, 'REJECTED_REVERT', state.halted, 0, index, errorInfo(selector, raw));
+    const error = errorInfo(selector, raw, version);
+    if (before) {
+      const { unavailable, required } = holdingMarks(before);
+      if (before.effectiveTotalLossUsdg >= before.rules.maxDailyLossUsdg ||
+          error.errorName !== (unavailable ? 'MarkUnavailable' : 'UnpricedHolding') ||
+          !('stock' in error.errorArgs) || error.errorArgs.stock !== (unavailable ?? required)) throw mismatch();
+    }
+    return verdict(side, 'REJECTED_REVERT', state.halted, 0, index, error, version);
   }
   if (selector !== EMPTY_SELECTOR) throw mismatch();
   if (side === 'buy') {
@@ -86,10 +99,11 @@ export async function evaluate(
     const [shares, paid, why] = detail.args as [bigint, bigint, number];
     if (shares !== output || why !== reason) throw mismatch();
     if (kind === 2 && index === 5 && reason === 2 && shares === 0n && paid === 0n) {
-      return verdict(side, 'REJECTED_HALT_LATCHED', true, reason, index);
+      if (before && before.effectiveTotalLossUsdg < before.rules.maxDailyLossUsdg) throw mismatch();
+      return verdict(side, 'REJECTED_HALT_LATCHED', true, reason, index, undefined, version);
     }
     if (kind !== 0 || index !== 0 || shares === 0n) throw mismatch();
-    return { ...verdict(side, 'EXECUTED', state.halted, reason, null), sharesOut: String(shares), usdgPaid: String(paid) };
+    return { ...verdict(side, 'EXECUTED', state.halted, reason, null, undefined, version), sharesOut: String(shares), usdgPaid: String(paid) };
   }
   const [, , , output, pnl] = info as SellResult;
   if (kind !== 0 || index !== 0 || detail?.errorName !== 'SellPreview') throw mismatch();
@@ -101,7 +115,7 @@ export async function evaluate(
     : [0n, output, pnl, 0];
   if (checkOutput !== output || checkPnl !== pnl || paid > order.amount) throw mismatch();
   return {
-    ...verdict(side, 'EXECUTED', state.halted, reasonCode, null),
+    ...verdict(side, 'EXECUTED', state.halted, reasonCode, null, undefined, version),
     executed: paid > 0n, sharesPaid: String(paid), usdgOut: String(output), tradePnl: String(pnl),
   };
 }
@@ -123,6 +137,7 @@ async function candidates(chain: Chain, side: Side, state: State, order: Order, 
 }
 
 export async function quote(chain: Chain, head: Head, side: Side, order: Order) {
+  const { lensAbi } = contractsFor(chain.config.version);
   const state = await chain.state(head.number);
   const entries = await candidates(chain, side, state, order, head);
   const mark = await chain.call<ChainGates>(chain.config.lens, lensAbi, 'chainGates',
@@ -142,7 +157,8 @@ export async function quote(chain: Chain, head: Head, side: Side, order: Order) 
       inBand: result.executed ? true : result.errorName === 'SlippageVsFeedExceeded' ? false : null,
     });
   }
-  return { stock: order.stock, side, blockNumber: Number(head.number), pools };
+  return { ...identity(chain), stock: order.stock, side, blockNumber: Number(head.number), pools,
+    ...await orderFeed(chain, state, order.stock, head.number, mark) };
 }
 
 export async function prepare(
@@ -174,7 +190,8 @@ export async function prepare(
   const passedSellFeed = result.outcome === 'EXECUTED' || result.gateIndex === 6 || result.gateIndex === 7;
   return {
     order, state, prediction: {
-      ...result, stock: order.stock, blockNumber: Number(head.number),
+      ...identity(chain), ...result, stock: order.stock, blockNumber: Number(head.number),
+      ...await orderFeed(chain, state, order.stock, head.number),
       ...(side === 'sell' ? { agentSellFloorBps: passedSellFeed ? agentSellFloorBps(state) : null } : {}),
       requestedInput: side === 'buy' ? usd(input.amount) : shares(input.amount),
       amounts: tradeAmounts(side, result), poolRef, minOut: String(minOut),

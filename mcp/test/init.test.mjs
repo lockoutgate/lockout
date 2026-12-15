@@ -1,14 +1,20 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { getAddress } from 'viem';
+import { decodeFunctionData, encodeFunctionResult, getAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { accountAbi, factoryAbi, lensAbi } from '../dist/contracts.js';
+import { FACTORY, LENS, registry } from '../dist/mainnet.js';
+import { created, height, isFactory, owner } from './fixtures/created.mjs';
 
 const server = fileURLToPath(new URL('../dist/server.js', import.meta.url));
+const target = registry.deployments.find(row => row.version === registry.creationVersion);
 function fixture(t) {
   const home = mkdtempSync(join(tmpdir(), 'lockout-init-'));
   t.after(() => rmSync(home, { recursive: true, force: true }));
@@ -53,8 +59,8 @@ test('init creates a private key, reuses it, and replaces it only with --force',
     assert.equal(config.command, 'npx');
     assert.deepEqual(config.args, ['-y', 'lockout-mcp']);
     assert.deepEqual(config.env, {
-      LOCKOUT_FACTORY: '0xeAD444A07f59C89Fb4454F28854245D5D8E1f456',
-      LOCKOUT_LENS: '0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42',
+      LOCKOUT_FACTORY: target.factory,
+      LOCKOUT_LENS: target.lens,
       LOCKOUT_ACCOUNT: '<your-lockout-account>',
       LOCKOUT_AGENT_KEY_FILE: file,
     });
@@ -72,11 +78,37 @@ test('init creates a private key, reuses it, and replaces it only with --force',
   assert(force.stdout.includes('Agent address: ' + replacement.address));
 });
 
-test('init resolves relative paths and prints only the selected client with a checksummed account', (t) => {
-  const { home, run } = fixture(t);
+test('init verifies the account before touching the file and prints only the selected client', async (t) => {
+  const { home } = fixture(t);
   const account = '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec';
   const file = join(home, 'with space', 'agent.key');
-  const result = run('init', '--key-file', 'with space/agent.key', '--client', 'codex', '--account', account);
+  let registered = false;
+  const rpc = createServer(async (req, res) => {
+    let payload = '';
+    for await (const part of req) payload += part;
+    const { id, method, params } = JSON.parse(payload);
+    let result;
+    if (method === 'eth_chainId') result = '0x1237';
+    else if (method === 'eth_getBlockByNumber') result = { number: height, timestamp: '0x1' };
+    else if (method === 'eth_getLogs') result = [created(account)];
+    else {
+      const { to, data } = params[0];
+      const abi = to === LENS ? lensAbi : isFactory(to) ? factoryAbi : accountAbi;
+      const { functionName } = decodeFunctionData({ abi, data });
+      result = encodeFunctionResult({ abi, functionName, result: { isAccount: to === FACTORY && registered, factory: FACTORY, owner }[functionName] });
+    }
+    res.end(JSON.stringify({ jsonrpc: '2.0', id, result }));
+  }).listen(0, '127.0.0.1');
+  await once(rpc, 'listening');
+  t.after(() => rpc.close());
+  const attempt = () => new Promise(resolve => execFile(process.execPath,
+    [server, 'init', '--key-file', 'with space/agent.key', '--client', 'codex', '--account', account],
+    { cwd: home, env: { HOME: home, LOCKOUT_RPC_URL: 'http://127.0.0.1:' + rpc.address().port } },
+    (error, stdout, stderr) => resolve({ status: error?.code ?? 0, stdout, stderr })));
+  assert.equal((await attempt()).status, 1);
+  assert(!existsSync(file));
+  registered = true;
+  const result = await attempt();
   const { address } = checkKey(file, [result]);
   assert.equal(result.status, 0);
   assert.match(result.stdout, /Codex:\n\[mcp_servers.lockout\]/);

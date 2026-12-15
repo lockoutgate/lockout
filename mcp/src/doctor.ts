@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { formatUnits, isAddressEqual, zeroAddress, type Hex } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
 import { ToolError } from './config.js';
-import { accountAbi, lensAbi, type State } from './contracts.js';
+import { contractsFor, type State } from './contracts.js';
 import { chainId, cliAddress, readChain, registeredHead, safeError } from './read-cli.js';
 import { accountHeadroom, agentMaxAge, amount, marketRows, usd } from './tools/read.js';
 
@@ -41,10 +41,9 @@ export async function doctor(args: string[]) {
     const latencyMs = Math.round(performance.now() - start);
     section = 'account';
     const head = await registeredHead(chain);
-    const { factory, lens } = chain.config;
+    const { factory, lens, version } = chain.config;
+    const { accountAbi, lensAbi } = contractsFor(version);
     const block = head.number;
-    const lensFactory = await chain.call<typeof factory>(lens, lensAbi, 'factory', [], block);
-    if (!isAddressEqual(lensFactory, factory)) throw new ToolError('Lens factory does not match');
     const state = await chain.state(block);
     const now = BigInt(head.timestamp);
     const phase = status(state);
@@ -70,7 +69,7 @@ export async function doctor(args: string[]) {
     section = 'mint window';
     const [outside, next] = await chain.call<[boolean, bigint]>(lens, lensAbi, 'mintWindow', [now], block);
     const unlockAt = state.unlockAt ? { utc: utc(state.unlockAt), et: eastern.format(date(state.unlockAt)) } : null;
-    const limits = accountHeadroom(state, now);
+    const limits = accountHeadroom(state, now, version);
     const gate17Applies = limits.cost !== null && state.rules.blockOutsideMintWindow;
     const headroom = !state.sealed_ ? undefined : limits.cost === null ? { message: 'bell reached' }
       : state.halted || state.sessionBroken ? { message: 'buys closed until the bell' } : {
@@ -78,7 +77,8 @@ export async function doctor(args: string[]) {
       };
     const snapshot = {
       rpc: { chainId: id, block: Number(block), time: utc(now), latencyMs },
-      account: { address: account, factory, lens, status: phase, sessionId: String(state.sessionId), unlockAt },
+      account: { address: account, factory, lens, version, status: phase, sessionId: String(state.sessionId), unlockAt,
+        unpricedHoldings: limits.unpricedHoldings, unavailable: state.unavailable, gate05: limits.gate05 },
       agent: { address: state.agent, balance: amount(balance, 18, 'ETH'), key: keyMatch },
       feeds: { fresh, listed: markets.length, maxAgeSeconds: maxFeedAge },
       mintWindow: { open: !outside, next: next ? utc(next) : null, gate17Applies },
@@ -86,13 +86,14 @@ export async function doctor(args: string[]) {
     };
     const lines = [
       'rpc · chain ' + id + ' · block ' + Number(block) + ' · ' + snapshot.rpc.time + ' · ' + latencyMs + ' ms',
-      'account · ' + account + ' · ' + phase + ' · session ' + state.sessionId +
+      'account · ' + account + ' · ' + version + ' · ' + phase + ' · session ' + state.sessionId +
         (unlockAt ? ' · bell ' + unlockAt.utc + ' / ' + unlockAt.et : ''),
       'agent · ' + state.agent + ' · ' + formatUnits(balance, 18) + ' ETH' + (keyMatch ? ' · key ' + keyMatch : ''),
       'feeds · ' + fresh + ' of ' + markets.length + ' listed stocks · age ≤ ' + maxFeedAge + ' s',
       'mint window · ' + (outside ? 'closed' : 'open') + (next ? ' · next ' + utc(next) : '') +
         (gate17Applies ? ' · gate 17 applies' : ''),
     ];
+    if (limits.gate05?.stock) lines.push('gate 05 · ' + limits.gate05.reason + ' · ' + limits.gate05.stock);
     if (headroom) lines.push('headroom · ' + ('message' in headroom ? headroom.message :
       'gate 12 ' + headroom.gate12.formatted + ' · gate 05 ' + headroom.gate05.formatted +
       (headroom.buyRestrictions.length ? ' · ' + headroom.buyRestrictions.join(', ') : '')));

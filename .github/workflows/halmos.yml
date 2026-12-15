@@ -42,4 +42,4 @@ jobs:
       - name: Install Halmos
         run: python -m pip install --upgrade pip halmos==0.3.3
       - name: Run Halmos SMT symbolic verification
-        run: halmos --match-contract LockoutSymbolicTest --statistics
+        run: halmos --match-contract '^(LockoutSymbolicTest|LockoutV2SymbolicTest)$' --statistics

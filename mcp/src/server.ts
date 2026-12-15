@@ -8,7 +8,7 @@ const trade = makeTrader();
 const [command, ...args] = process.argv.slice(2);
 if (command === 'init') {
   const { init } = await import('./init.js');
-  process.exitCode = init(args);
+  process.exitCode = await init(args);
 } else if (command === 'doctor') {
   const { doctor } = await import('./doctor.js');
   process.exitCode = await doctor(args);

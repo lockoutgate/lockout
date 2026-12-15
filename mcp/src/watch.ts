@@ -1,14 +1,12 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { decodeEventLog, encodeEventTopics, formatUnits, type Address, type Hex } from 'viem';
 import { jsonValue, ToolError } from './config.js';
-import { accountAbi, blockTag, factoryAbi, type Chain, type Head } from './contracts.js';
-import { FACTORY_BLOCK } from './mainnet.js';
+import { blockTag, contractsFor, type Chain, type Head } from './contracts.js';
 import { chainId, cliAddress, readChain, registeredHead, safeError } from './read-cli.js';
 import { RpcError } from './rpc.js';
 
 const eventNames = ['SessionSealed', 'BuyExecuted', 'SellExecuted', 'LockoutTriggered', 'SessionReleased',
   'SessionBrokenAndBurned'];
-const eventTopics = eventNames.map((eventName) => encodeEventTopics({ abi: accountAbi, eventName })[0]);
 const reasons = ['', 'REALIZED LOSS', 'MTM LOSS', 'LOSS STREAK', 'MAX TRADES', 'MANUAL HALT', 'EMERGENCY BROKEN'];
 const windowSize = 10_000_000n;
 const maxLogs = 10_000;
@@ -17,7 +15,8 @@ type Log = { address: Address; topics: [Hex, ...Hex[]]; data: Hex; blockNumber: 
   transactionHash: Hex; removed?: boolean };
 type Filter = { address: Address; topics: readonly unknown[] };
 type Options = { account: Address; json: boolean; once: boolean; interval: number; from?: bigint };
-type Event = { event: string; sessionId: string; block: number; time: string; txHash: Hex; logIndex: number;
+type Event = { version?: string; chainId: number; factory: Address; account: Address;
+  event: string; sessionId: string; block: number; time: string; txHash: Hex; logIndex: number;
   args: Record<string, unknown>; url: string };
 
 async function* readLogs(chain: Chain, filter: Filter, from: bigint, to: bigint): AsyncGenerator<Log[]> {
@@ -43,15 +42,6 @@ async function* readRange(chain: Chain, filter: Filter, from: bigint, to: bigint
   const split = (from + to) / 2n;
   yield* readRange(chain, filter, from, split);
   yield* readRange(chain, filter, split + 1n, to);
-}
-
-async function createdAt(chain: Chain, head: bigint) {
-  const { factory, account } = chain.config;
-  const topics = encodeEventTopics({ abi: factoryAbi, eventName: 'AccountCreated', args: { account } });
-  for await (const logs of readLogs(chain, { address: factory, topics }, FACTORY_BLOCK, head)) {
-    if (logs.length) return BigInt(logs[0]!.blockNumber);
-  }
-  throw new ToolError('Account creation event was not found');
 }
 
 const usd = new Set(['usdgPaid', 'usdgOut', 'tradePnl', 'realizedPnlUsdg', 'unrealizedLossUsdg', 'finalRealizedPnl',
@@ -90,10 +80,19 @@ export async function runWatch(chain: Chain, options: Options, hooks: Hooks = {
         registered = true;
       }
       const to = BigInt(head.number);
-      from ??= await createdAt(chain, to);
+      const { factory, version, account } = chain.config;
+      if (account.toLowerCase() !== options.account.toLowerCase() || chain.creationBlock === undefined) {
+        throw new ToolError('Account creation event was not found');
+      }
+      if (from === undefined || from < chain.creationBlock) from = chain.creationBlock;
+      const { accountAbi } = contractsFor(version);
+      const eventTopics = eventNames.map((eventName) => encodeEventTopics({ abi: accountAbi, eventName })[0]);
       for await (const logs of readLogs(chain, { address: options.account, topics: [eventTopics] }, from, to)) {
         for (const log of logs) {
-          const key = log.transactionHash.toLowerCase() + ':' + BigInt(log.logIndex);
+          if (log.address.toLowerCase() !== account.toLowerCase() || BigInt(log.blockNumber) < from || BigInt(log.blockNumber) > to) {
+            throw new ToolError('Unexpected account log');
+          }
+          const key = factory + ':' + account + ':' + log.transactionHash.toLowerCase() + ':' + BigInt(log.logIndex);
           if (seen.has(key)) continue;
           const decoded = decodeEventLog({ abi: accountAbi, data: log.data, topics: log.topics });
           const { sessionId: id, ...args } = decoded.args as unknown as { sessionId: bigint } & Record<string, unknown>;
@@ -106,10 +105,10 @@ export async function runWatch(chain: Chain, options: Options, hooks: Hooks = {
             time = timestamp(item.timestamp);
             timestamps.set(log.blockNumber, time);
           }
-          const row: Event = { event: decoded.eventName!, sessionId, block: Number(log.blockNumber), time,
+          const row: Event = { version, chainId: 4663, factory, account, event: decoded.eventName!, sessionId, block: Number(log.blockNumber), time,
             txHash: log.transactionHash, logIndex: Number(log.logIndex), args: jsonValue(args) as Record<string, unknown>, url };
           hooks.emit(options.json ? JSON.stringify(row) :
-            [time, row.event, 'session ' + sessionId, ...Object.entries(args).map(([name, value]) => {
+            [time, version, row.event, 'session ' + sessionId, ...Object.entries(args).map(([name, value]) => {
               const rendered = shown(name, value);
               return name + '=' + (typeof rendered === 'object' ? JSON.stringify(rendered) : rendered);
             }), log.transactionHash, url].join(' · '));

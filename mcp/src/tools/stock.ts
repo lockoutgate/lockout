@@ -1,6 +1,6 @@
 import { getAddress, isAddress, parseAbi, type Address, type Hex } from 'viem';
 import { ToolError } from '../config.js';
-import { Chain, factoryAbi } from '../contracts.js';
+import { Chain, contractsFor } from '../contracts.js';
 
 const symbolAbi = parseAbi(['function symbol() view returns (string)']);
 export const addressPattern = /^0x[0-9a-fA-F]{40}$/;
@@ -29,6 +29,7 @@ export async function resolveStock(chain: Chain, input: ReturnType<typeof parseS
   if ('address' in input) return input.address;
   let matches: Address[];
   try {
+    const { factoryAbi } = contractsFor(chain.config.version);
     const stocks = await chain.call<Address[]>(chain.config.factory, factoryAbi, 'listedAssets', [], block);
     const names = await symbols(chain, stocks, block);
     if (names.length !== stocks.length || names.some((name) => !name)) throw new Error();

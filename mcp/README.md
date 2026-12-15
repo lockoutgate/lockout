@@ -34,6 +34,8 @@ The local package provides seven tools for one lockout account on Robinhood Chai
 
 The [Halmos CI run](https://github.com/lockoutgate/lockout/actions/runs/48533938210) passed seven bounded symbolic checks across 74 paths. Find the protocol on [DefiLlama · 9616](https://defillama.com/protocol/lockout) and [HoodL2](https://hoodl2.com/entity/lockout), its identity at [ERC-8004 #26906](https://erc-8004.quicknode.com/agents/robinhood-mainnet/26906), and the agent procedure on [ClawHub](https://clawhub.ai/lockoutgate/skills/lockout-mcp) and [skills.sh](https://www.skills.sh/lockoutgate/lockout/lockout-mcp).
 
+The npm release `lockout-mcp@0.4.4` supports v1 and v2. The `npx` commands below use the v1 factory and Lens. For a [v2 account](#v2-accounts), use the v2 factory and Lens.
+
 Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
 
 - `npx -y lockout-mcp doctor --account <address>` checks the account, agent, feeds and sealed headroom.
@@ -113,6 +115,20 @@ On loopback the server answers only requests whose `Host` is loopback, and it re
 
 The package ships [`skill/SKILL.md`](skill/SKILL.md), the procedure for reading the session, checking a preview, and deciding whether to send.
 
+## v2 accounts
+
+The v2 factory starts at block `138319420`. It creates accounts from `LockoutAccountV2` at `0x949Bba3D7B67785d30BEdB1d3d965C6d30Cea72b`. The three operator accounts keep their v1 pair.
+
+For a client built from source with both deployments, run `node dist/server.js` in the built `mcp` directory for stdio, or add `--http` for HTTP. Set the same three variables in either case. Use the account address in `LOCKOUT_ACCOUNT`. The implementation address above identifies the code.
+
+```sh
+export LOCKOUT_FACTORY=0x0d0Ec8F1FcE3b6c24dF96EaE6e321d170be90Ca2
+export LOCKOUT_LENS=0xc45C06d6241bd4A6AF90cEa61B4eaAf6DD90B334
+export LOCKOUT_ACCOUNT="<your v2 account address>"
+```
+
+At 2026-12-15 03:00:39 UTC, the deployer `0x9f4dd0738d0c99835CDDBCf0C7bf41Dd5e39f1cc` owned the v2 factory. The v1 timelock `0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3` showed `Waiting` for its [scheduled call to accept ownership](https://robin.etherscan.io/tx/0x76c9308447d9d4e4d970673c7162cd80e4b629ea3e636b90fb5078d585c2edfc). Anyone can execute the call from 2026-12-17 03:00:39 UTC. The timelock takes ownership only if the call succeeds.
+
 ## One buy
 
 <p align="center">
@@ -137,7 +153,8 @@ Check `preview_buy` or `preview_sell` before calling `buy` or `sell`. On `REJECT
 
 - Quote and preview with a token address or unique listed ticker. Verify the returned `stock` address before using it to sign.
 - Amounts are strings. `"25"` means 25 raw units. Both `"25.0"` and `"25000000"` mean 25 USDG.
-- `openCostHeadroomUsdg` uses stored cost. `lossHeadroomUsdg` tracks daily loss. `buyAmountCeilingUsdg` also checks the balance and single-buy cap. A pending rebase can change cost. Check `buyRestrictions` and preview the amount.
+- `openCostHeadroomUsdg` uses stored cost. `lossHeadroomUsdg` tracks daily loss. `buyAmountCeilingUsdg` also checks the balance and single-buy cap, and is `null` whenever `buyRestrictions` is not empty. A rebase still waiting for a price can change cost. Check `buyRestrictions` and preview the amount.
+- `version` says which account contract answers, `v1` or `v2`. On v2, `UNPRICED_HOLDING` in `buyRestrictions` means a holding without a session feed holds every buy; `gate05.stock` names the first one and `unpricedHoldings` lists them all.
 - Without `poolRef`, the passing pool with the highest output is used; if none passes, the first listed pool.
 - Without a minimum, it comes from the preview and the session's `maxSlippageBps`, at least one raw unit.
 
@@ -147,7 +164,7 @@ Check `preview_buy` or `preview_sell` before calling `buy` or `sell`. On `REJECT
 |---|---|---|
 | `EXECUTED` | status 1, `BuyExecuted` or `SellExecuted` | The trade filled. For a sell, check `executed`: a zero fill is possible. `halted: true` means this trade closed buys until the bell. |
 | `REJECTED_HALT_LATCHED` | status 1, `LockoutTriggered`, no fill | The buy met the loss limit at gate 05. Nothing traded and the account is halted: later buys in this session revert at gate 03 (`AccountHalted()`), so do not resend them. |
-| `REJECTED_REVERT` | status 0 | The account refused the order. `gateIndex` and `errorName` come from replaying it one block earlier, and stay empty when that replay disagrees. |
+| `REJECTED_REVERT` | status 0 | The account refused the order. `gateIndex` and `errorName` come from replaying it one block earlier, and stay empty when that replay disagrees. A gate 05 `UnpricedHolding` lasts until the owner sells every holding in `unpricedHoldings`, so do not resend the buy. |
 
 When the server cannot get that far, the tool returns an error and no verdict:
 
@@ -173,8 +190,8 @@ When the server cannot get that far, the tool returns an error and no verdict:
 - Buy before the bell once the account is halted: gate 03.
 - Trade a stock without a live session feed. The oracle must be unpaused. Feed age must be within `maxFeedAgeSec`, capped at 90,000 seconds even if set to zero. Zero `maxSlippageBps` disables the agent.
 
-Without a registered session feed, a holding uses open cost and its open loss is excluded from daily loss. Selling realizes a gain or loss. Gains on cost carried into the seal do not offset session losses. The owner can buy it with a positive minimum if the other gates pass, even with `requireLiveFeed` on. A registered holding with no valid price can instead cause a gate 05 halt or revert. A stale positive price still counts.
+Without a registered session feed, a holding uses open cost and its open loss is excluded from daily loss. Selling realizes a gain or loss. Gains on cost carried into the seal do not offset session losses. On a v1 account the owner can buy such a stock with a positive minimum if the other gates pass, even with `requireLiveFeed` on. On a v2 account `requireLiveFeed` on changes two things: gate 18 refuses that owner buy, and any holding without a session feed holds every new buy, the agent's and the owner's, at gate 05 (`UnpricedHolding`, checked after the loss latch and `MarkUnavailable`) until the owner sells every such holding to zero. A halt stays either way. A registered holding with no valid price can instead cause a gate 05 halt or revert. A stale positive price still counts.
 
-At 200, 9,999 and 10,000 bps the agent sell floor is 98%, 0.01% and 0% of feed value. The live feed and order minimum still apply. Zero bps disables agent trades. Owner sells have no feed floor.
+The agent sell floor is `(10,000 − maxSlippageBps) / 10,000` of feed value: 98% at 200 bps. A v2 account seals at most 1,000 bps, so its floor stays at 90% or above. A v1 account accepts up to 10,000 bps, where the floor reaches 0%. The live feed and order minimum still apply. Zero bps disables agent trades, and a band sealed at 0 stays 0 until the bell; a positive band can only narrow, never to 0. Owner sells have no feed floor.
 
 The owner can clear this key while the session is sealed, never swap in another. Keep the key file on the machine that runs the server, mode `600`; the server reads it only to sign, and refuses to send when the key is the owner's or no longer the account's agent.

@@ -14,13 +14,12 @@ import {
 } from 'viem';
 import { accountAbi, factoryAbi, lensAbi } from '../dist/contracts.js';
 import { Rpc } from '../dist/rpc.js';
+import { FACTORY as factory, LENS as lens } from '../dist/mainnet.js';
+import { created, height, isFactory, owner } from './fixtures/created.mjs';
 
 const BIN = fileURLToPath(new URL('../dist/server.js', import.meta.url));
 const publicFixture = mnemonicToAccount('test test test test test test test test test test test junk', { addressIndex: 2 });
 const agent = publicFixture.address;
-const owner = '0x0000000000000000000000000000000000000001';
-const lens = '0x0000000000000000000000000000000000000002';
-const factory = '0x0000000000000000000000000000000000000003';
 const account = '0x0000000000000000000000000000000000000004';
 const stock = '0x0000000000000000000000000000000000000005';
 const symbolAbi = parseAbi(['function symbol() view returns (string)']);
@@ -69,7 +68,7 @@ function eventFor(side, txHash) {
   const eventName = side === 'buy' ? 'BuyExecuted' : 'SellExecuted';
   const item = accountAbi.find((entry) => entry.type === 'event' && entry.name === eventName);
   return {
-    transactionHash: txHash, blockNumber: '0x11', status: '0x1',
+    transactionHash: txHash, blockNumber: numberToHex(BigInt(height) + 1n), status: '0x1',
     logs: [{
       address: account, logIndex: '0x1',
       topics: encodeEventTopics({ abi: accountAbi, eventName, args: { sessionId: 1n, caller: agent, stock } }),
@@ -113,7 +112,8 @@ test('stdio tools cover rising fees, bounded submission and receipt recovery, an
   const target = await listen((method, params) => {
     if (mode === 'offline') return { error: { code: -32603, message: key, data: key } };
     if (method === 'eth_chainId') return { result: mode === 'wrong-chain' ? '0x1' : '0x1237' };
-    if (method === 'eth_getBlockByNumber') return { result: { number: '0x10', timestamp: '0x1', hash } };
+    if (method === 'eth_getBlockByNumber') return { result: { number: height, timestamp: '0x1', hash } };
+    if (method === 'eth_getLogs') return { result: [created(account, undefined, agent)] };
     if (method === 'eth_simulateV1') {
       assert.equal(params[0].blockStateCalls[0].blockOverrides.time, '0x1');
       return { result: [{ calls: [eventFor('sell', hash)] }] };
@@ -151,12 +151,12 @@ test('stdio tools cover rising fees, bounded submission and receipt recovery, an
       return { result: mode === 'no-receipt' ? null : receipt };
     }
     const [{ to, data }] = params;
-    const abi = isEqual(to, lens) ? lensAbi : isEqual(to, factory) ? factoryAbi : isEqual(to, stock) ? symbolAbi : accountAbi;
+    const abi = isEqual(to, lens) ? lensAbi : isFactory(to) ? factoryAbi : isEqual(to, stock) ? symbolAbi : accountAbi;
     const { functionName, args } = decodeFunctionData({ abi, data });
     const rejection = encodeErrorResult({ abi: accountAbi, errorName: 'OverPerTradeCap' });
     let result;
     switch (functionName) {
-      case 'isAccount': result = mode !== 'unknown'; break;
+      case 'isAccount': result = isEqual(to, factory) && mode !== 'unknown'; break;
       case 'factory': result = factory; break;
       case 'accountState': result = { ...state, agent: mode === 'revoked' ? zeroAddress : agent }; break;
       case 'markets': result = [{ stock, feed: stock, poolRefs: [ref], gates, agentCanBuy: true, agentCanSell: true }]; break;

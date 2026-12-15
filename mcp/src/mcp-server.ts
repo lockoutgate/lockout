@@ -9,7 +9,7 @@ import { addressPattern, invalidStock, readStockPattern, stockDescription } from
 import type { makeTrader } from './tools/trade.js';
 
 export function buildServer(trade: ReturnType<typeof makeTrader>): McpServer {
-  const server = new McpServer({ name: 'lockout-mcp', version: '0.4.3' });
+  const server = new McpServer({ name: 'lockout-mcp', version: '0.4.4' });
   const stock = z.string().regex(readStockPattern, invalidStock).describe(stockDescription);
   const signedStock = z.string().regex(addressPattern, 'Use the 0x token address from the preview.')
     .refine((value) => isAddress(value), 'Expected a valid token address.')
@@ -40,12 +40,12 @@ export function buildServer(trade: ReturnType<typeof makeTrader>): McpServer {
   }
 
   server.registerTool('account_status', {
-    description: 'Read holdings, loss and open cost headroom, buy restrictions and the agent sell floor. Holdings without a registered feed count toward open cost. Their unrealized losses do not count toward daily loss. Preview each order to check all gates.',
+    description: 'Read holdings, loss and open cost headroom, buy restrictions and the agent sell floor. Holdings without a registered feed count toward open cost, not daily loss; on a v2 account with requireLiveFeed on they pause new buys by owner and agent (UNPRICED_HOLDING). Preview each order to check all gates.',
     inputSchema: {}, annotations: annotations('Read account status'),
   },
     () => reply(async (chain) => accountStatus(chain, await chain.check())));
   server.registerTool('markets', {
-    description: 'Find tickers, addresses, pools and feed coverage. Agents need a live session feed. An owner buy without a registered feed needs a positive minimum and must pass the other gates.',
+    description: 'Find tickers, addresses, pools and feed coverage. Agents need a live session feed. An owner buy of a stock without one needs a positive minimum and the other gates on v1 or with requireLiveFeed off; on v2 with requireLiveFeed on, gate 18 refuses it.',
     inputSchema: {}, annotations: annotations('Read listed markets'),
   },
     () => reply(async (chain) => markets(chain, await chain.check())));
@@ -62,7 +62,7 @@ export function buildServer(trade: ReturnType<typeof makeTrader>): McpServer {
   },
     (input) => reply((chain) => readOrder(chain, 'buy', input)));
   server.registerTool('preview_sell', {
-    description: 'Simulate an agent sell without sending. A live feed is required even at a 0% feed floor. Owner sales have no agent floor. Verify the returned token address. ' + outcomes,
+    description: 'Simulate an agent sell without sending. A live feed and the order minimum always apply; the feed floor is at least 90% of feed value on v2 (maxSlippageBps up to 1,000) and reaches 0% only on v1 at 10,000 bps. Owner sales have no feed floor. Verify the returned token address. ' + outcomes,
     inputSchema: sellInput, annotations: annotations('Preview a sell'),
   },
     (input) => reply((chain) => readOrder(chain, 'sell', input)));

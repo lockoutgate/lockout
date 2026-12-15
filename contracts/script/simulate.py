@@ -249,8 +249,8 @@ def write_gas(rows, fork_path):
         for label in labels:
             if label in gas:
                 fork_value = fork.get(market, {}).get(label)
-                difference = f"{gas[label] - fork_value:+,}" if isinstance(fork_value, int) else "—"
-                shown_fork = f"{fork_value:,}" if isinstance(fork_value, int) else "—"
+                difference = f"{gas[label] - fork_value:+,}" if isinstance(fork_value, int) else "-"
+                shown_fork = f"{fork_value:,}" if isinstance(fork_value, int) else "-"
                 lines.append(f"| {market} | {block:,} | {label} | {gas[label]:,} | {shown_fork} | {difference} |")
     (ROOT / "gas.md").write_text("\n".join(lines) + "\n")
 

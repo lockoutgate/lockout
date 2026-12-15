@@ -1,7 +1,6 @@
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
-import { CHAIN_ID, rpcUrls, ToolError } from './config.js';
-import { Chain, factoryAbi, type Head } from './contracts.js';
-import { FACTORY, LENS } from './mainnet.js';
+import { CHAIN_ID, rpcUrls, selection, ToolError } from './config.js';
+import { Chain } from './contracts.js';
 
 export function cliAddress(value: string | undefined, label: string): Address {
   if (!value || !isAddress(value)) throw new ToolError(label + ' must be a valid address');
@@ -9,9 +8,7 @@ export function cliAddress(value: string | undefined, label: string): Address {
 }
 
 export function readChain(account: Address) {
-  return new Chain({ account, urls: rpcUrls(),
-    factory: cliAddress(process.env.LOCKOUT_FACTORY ?? FACTORY, 'Factory'),
-    lens: cliAddress(process.env.LOCKOUT_LENS ?? LENS, 'Lens'), keyFile: undefined, journal: undefined });
+  return new Chain({ account, urls: rpcUrls(), ...selection() });
 }
 
 export async function chainId(chain: Chain) {
@@ -21,12 +18,7 @@ export async function chainId(chain: Chain) {
 }
 
 export async function registeredHead(chain: Chain) {
-  const head = await chain.rpc.request<Head>('eth_getBlockByNumber', ['latest', false]);
-  const { factory, account } = chain.config;
-  if (!await chain.call<boolean>(factory, factoryAbi, 'isAccount', [account], head.number)) {
-    throw new ToolError('Account is outside the configured factory');
-  }
-  return head;
+  return chain.registeredHead();
 }
 
 export function safeError(error: unknown) {

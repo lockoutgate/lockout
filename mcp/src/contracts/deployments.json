@@ -1,0 +1,35 @@
+{
+  "deployments": [
+    {
+      "version": "v1",
+      "chainId": 4663,
+      "factory": "0xeAD444A07f59C89Fb4454F28854245D5D8E1f456",
+      "lens": "0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42",
+      "implementation": "0x451725A29F3Fa20d075CC171991b746d3406A757",
+      "factoryBlock": 123592326,
+      "timelock": "0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3",
+      "token": "0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA",
+      "usdg": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+      "registry": "0xe10b6f6B275de231345c20D14Ab812db62151b00",
+      "uniV3Factory": "0x1f7d7550B1b028f7571E69A784071F0205FD2EfA",
+      "metadexFactory": "0xc63d7338c178e805c544B8f897066bD3BBcBE136",
+      "poolManager": "0x8366a39CC670B4001A1121B8F6A443A643e40951"
+    },
+    {
+      "version": "v2",
+      "chainId": 4663,
+      "factory": "0x0d0Ec8F1FcE3b6c24dF96EaE6e321d170be90Ca2",
+      "lens": "0xc45C06d6241bd4A6AF90cEa61B4eaAf6DD90B334",
+      "implementation": "0x949Bba3D7B67785d30BEdB1d3d965C6d30Cea72b",
+      "factoryBlock": 138319420,
+      "timelock": "0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3",
+      "token": "0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA",
+      "usdg": "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
+      "registry": "0xe10b6f6B275de231345c20D14Ab812db62151b00",
+      "uniV3Factory": "0x1f7d7550B1b028f7571E69A784071F0205FD2EfA",
+      "metadexFactory": "0xc63d7338c178e805c544B8f897066bD3BBcBE136",
+      "poolManager": "0x8366a39CC670B4001A1121B8F6A443A643e40951"
+    }
+  ],
+  "creationVersion": "v2"
+}

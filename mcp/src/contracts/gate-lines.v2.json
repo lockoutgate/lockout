@@ -1,0 +1,309 @@
+{
+  "version": "v2",
+  "file": "src/v2/LockoutAccountV2.sol",
+  "buyCount": 21,
+  "sellCount": 7,
+  "ownerSellCount": 4,
+  "swapLine": {
+    "buy": 369,
+    "sell": 445
+  },
+  "buy": [
+    {
+      "fn": "buy",
+      "n": 1,
+      "line": 349,
+      "cond": "!sealed_",
+      "error": "NotSealed()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0xc1f31ec9"
+    },
+    {
+      "fn": "buy",
+      "n": 2,
+      "line": 351,
+      "cond": "now >= unlockAt",
+      "error": "SessionEnded()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0xd968ef7e"
+    },
+    {
+      "fn": "buy",
+      "n": 3,
+      "line": 352,
+      "cond": "halted || sessionBroken",
+      "error": "AccountHalted()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x59fab0b3"
+    },
+    {
+      "fn": "buy",
+      "n": 4,
+      "line": 354,
+      "cond": "trade count reached cap",
+      "error": "AccountHalted()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x59fab0b3"
+    },
+    {
+      "fn": "buy",
+      "n": 5,
+      "line": 359,
+      "cond": "loss limit reached, unreadable mark or required session feed missing on a holding",
+      "sharedWithSell": null,
+      "result": "HALT_LATCHED",
+      "returnLine": 360,
+      "reasonCode": 2,
+      "rejections": [
+        {
+          "line": 364,
+          "error": "MarkUnavailable(address)",
+          "selector": "0xf3731d99",
+          "result": "REVERT"
+        },
+        {
+          "line": 366,
+          "error": "UnpricedHolding(address)",
+          "selector": "0xb72eb308",
+          "result": "REVERT"
+        }
+      ]
+    },
+    {
+      "fn": "buy",
+      "n": 6,
+      "line": 382,
+      "cond": "usdgIn == 0",
+      "error": "ZeroAmount()",
+      "sharedWithSell": 1,
+      "result": "REVERT",
+      "selector": "0x1f2a2005"
+    },
+    {
+      "fn": "buy",
+      "n": 7,
+      "line": 383,
+      "cond": "usdgIn > trackedUsdg",
+      "error": "InsufficientTracked()",
+      "sharedWithSell": 2,
+      "result": "REVERT",
+      "selector": "0xc050923d"
+    },
+    {
+      "fn": "buy",
+      "n": 8,
+      "line": 384,
+      "cond": "!isListed(stock)",
+      "error": "AssetNotListed(address)",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0xd0957f1f"
+    },
+    {
+      "fn": "buy",
+      "n": 9,
+      "line": 386,
+      "cond": "pool.stock != stock",
+      "error": "PoolNotListed(address,bytes32)",
+      "sharedWithSell": 3,
+      "result": "REVERT",
+      "selector": "0x7daab5f6"
+    },
+    {
+      "fn": "buy",
+      "n": 10,
+      "line": 388,
+      "cond": "now < cooldownUntil",
+      "error": "CooldownActive(uint64)",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x15f3b7ab"
+    },
+    {
+      "fn": "buy",
+      "n": 11,
+      "line": 389,
+      "cond": "usdgIn > maxPerTradeUsdg",
+      "error": "OverPerTradeCap()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0xf6d17a56"
+    },
+    {
+      "fn": "buy",
+      "n": 12,
+      "line": 392,
+      "cond": "open cost + usdgIn > maxOpenCostBasisUsdg",
+      "error": "OverOpenCostCap()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x0209366a"
+    },
+    {
+      "fn": "buy",
+      "n": 13,
+      "line": 396,
+      "cond": "agent without eligible live feed",
+      "error": "AgentNeedsLiveFeed(address)",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0xe65909e5"
+    },
+    {
+      "fn": "buy",
+      "n": 14,
+      "line": 398,
+      "cond": "stock.paused()",
+      "error": "TokenPaused(address)",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0xf017c0de"
+    },
+    {
+      "fn": "buy",
+      "n": 15,
+      "line": 400,
+      "cond": "stock.oraclePaused()",
+      "error": "OracleFlagged(address)",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0xfe4b5661"
+    },
+    {
+      "fn": "buy",
+      "n": 16,
+      "line": 402,
+      "cond": "registry.isBlocked(account)",
+      "error": "AccountBlocked()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x6bc671fd"
+    },
+    {
+      "fn": "buy",
+      "n": 17,
+      "line": 404,
+      "cond": "mint window required and outside",
+      "error": "OutsideMintWindow()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x2b8b6051"
+    },
+    {
+      "fn": "buy",
+      "n": 18,
+      "line": 406,
+      "cond": "required session feed missing, unreadable or stale",
+      "error": "FeedRequiredOrStale(address,uint256)",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x2b9e529f"
+    },
+    {
+      "fn": "buy",
+      "n": 19,
+      "line": 408,
+      "cond": "no feed && minSharesOut == 0",
+      "error": "MinOutNotMet()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x81efc143"
+    },
+    {
+      "fn": "buy",
+      "n": 20,
+      "line": 371,
+      "cond": "sharesOut == 0 || sharesOut < minSharesOut",
+      "error": "MinOutNotMet()",
+      "sharedWithSell": 6,
+      "result": "REVERT",
+      "selector": "0x81efc143"
+    },
+    {
+      "fn": "buy",
+      "n": 21,
+      "line": 374,
+      "cond": "fill above feed band",
+      "error": "SlippageVsFeedExceeded()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x6d93e32e"
+    }
+  ],
+  "sell": [
+    {
+      "fn": "sell",
+      "n": 1,
+      "line": 430,
+      "cond": "sharesIn == 0",
+      "error": "ZeroAmount()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x1f2a2005"
+    },
+    {
+      "fn": "sell",
+      "n": 2,
+      "line": 431,
+      "cond": "sharesIn > trackedShares",
+      "error": "InsufficientTracked()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0xc050923d"
+    },
+    {
+      "fn": "sell",
+      "n": 3,
+      "line": 433,
+      "cond": "pool.stock != stock",
+      "error": "PoolNotListed(address,bytes32)",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x7daab5f6"
+    },
+    {
+      "fn": "sell",
+      "n": 4,
+      "line": 434,
+      "cond": "agent && !sealed_",
+      "error": "NotSealed()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0xc1f31ec9"
+    },
+    {
+      "fn": "sell",
+      "n": 5,
+      "line": 441,
+      "cond": "agent without eligible live feed or a carried mark is pending",
+      "error": "AgentNeedsLiveFeed(address)",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0xe65909e5"
+    },
+    {
+      "fn": "sell",
+      "n": 6,
+      "line": 446,
+      "cond": "usdgOut < minUsdgOut",
+      "error": "MinOutNotMet()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x81efc143"
+    },
+    {
+      "fn": "sell",
+      "n": 7,
+      "line": 448,
+      "cond": "agent fill below feed band",
+      "error": "SlippageVsFeedExceeded()",
+      "sharedWithSell": null,
+      "result": "REVERT",
+      "selector": "0x6d93e32e"
+    }
+  ]
+}

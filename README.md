@@ -53,19 +53,39 @@ cast call 0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42 'markets()((address,address
 
 ## Contracts
 
-Robinhood Chain, chain id `4663`, deployed in block `123592326`.
+Robinhood Chain, chain id `4663`. The v1 factory starts at block `123592326` and the v2 factory at block `138319420`.
 
 | Contract | Address | Source |
 |---|---|---|
 | `LockoutFactory` | `0xeAD444A07f59C89Fb4454F28854245D5D8E1f456` | [`LockoutFactory.sol`](contracts/src/LockoutFactory.sol) |
 | `LockoutAccount` implementation | `0x451725A29F3Fa20d075CC171991b746d3406A757` | [`LockoutAccount.sol`](contracts/src/LockoutAccount.sol) |
 | `LockoutLens` | `0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42` | [`LockoutLens.sol`](contracts/src/LockoutLens.sol) |
+| `LockoutFactoryV2` | `0x0d0Ec8F1FcE3b6c24dF96EaE6e321d170be90Ca2` | [`LockoutFactoryV2.sol`](contracts/src/v2/LockoutFactoryV2.sol) |
+| `LockoutAccountV2` implementation | `0x949Bba3D7B67785d30BEdB1d3d965C6d30Cea72b` | [`LockoutAccountV2.sol`](contracts/src/v2/LockoutAccountV2.sol) |
+| `LockoutLensV2` | `0xc45C06d6241bd4A6AF90cEa61B4eaAf6DD90B334` | [`LockoutLensV2.sol`](contracts/src/v2/LockoutLensV2.sol) |
 | `TimelockController (48h)` | `0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3` | [Sourcify exact match](https://repo.sourcify.dev/4663/0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3) |
 | `$LOCKOUT` bond token | `0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA` | [Robinhood Chain Explorer](https://robin.etherscan.io/token/0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA) |
 
-`LockoutFactory.owner()` is the `TimelockController`, with a minimum delay of 172,800 seconds (48 hours).
+The v1 factory's `owner()` is the `TimelockController`, with a minimum delay of 172,800 seconds (48 hours).
+
+At 2026-12-15 03:00:39 UTC, the deployer `0x9f4dd0738d0c99835CDDBCf0C7bf41Dd5e39f1cc` owned the v2 factory. The same timelock (`0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3`) had a [scheduled call to `acceptOwnership()`](https://robin.etherscan.io/tx/0x76c9308447d9d4e4d970673c7162cd80e4b629ea3e636b90fb5078d585c2edfc) in state `Waiting`. Anyone can execute it from 2026-12-17 03:00:39 UTC. The deployer retains control until the call succeeds.
 
 [`createAccount(agent)`](contracts/src/LockoutFactory.sol#L80-L86) clones the implementation (OpenZeppelin `Clones`) for the caller, who becomes the account's owner, and names the agent key; the agent cannot be the owner. The factory keeps the lists every account reads live: listed stocks, their USDG pools on Uniswap v3, MetaDEX and Uniswap v4, one Chainlink feed per stock, the bond token and its per-day floor. Its `usdg`, `registry`, `accountImplementation` and the three venue addresses are immutable. The account enforces the rules. The Lens only reads: [`previewBuy` and `previewSell`](contracts/src/LockoutLens.sol#L78-L115) run the account's own `simulateBuy` and `simulateSell` and return the gate that would stop an order, and [`accountState`](contracts/src/LockoutLens.sol#L131) and [`markets`](contracts/src/LockoutLens.sol#L210-L217) gather a page's or an agent's reads into one call. Nothing upgrades, and the factory owner has no function that reaches into an account.
+
+### v1 and v2 accounts
+
+The first three rows above are v1. The three Bench accounts stay on v1, and every v1 account keeps v1 code for life. New accounts default to v2, with its own factory, implementation, Lens and [gate table](contracts/gate-lines.v2.json). Each Lens reads only the accounts its own factory created. Two rules differ in four places.
+
+| | v1 | v2 |
+|---|---|---|
+| `maxSlippageBps` accepted by `seal()` | 0 or 1 to 10,000 | 0 or 1 to 1,000 ([`MAX_SLIPPAGE_BPS`](contracts/src/v2/LockoutAccountV2.sol#L30), checked at [L187](contracts/src/v2/LockoutAccountV2.sol#L187)). Prices still divide by 10,000 |
+| Agent sell floor, `(10,000 − maxSlippageBps) / 10,000` of feed value | 98% at 200 bps, down to 0% at 10,000 | 98% at 200 bps, never below 90% |
+| Owner buy of a stock with no session feed, `requireLiveFeed` on | allowed with a positive minimum and the other gates | refused at gate 18, `FeedRequiredOrStale` ([L406](contracts/src/v2/LockoutAccountV2.sol#L406)) |
+| A holding with no session feed, `requireLiveFeed` on | open loss left out of daily loss; buys continue | every new buy by owner and agent reverts at gate 05, `UnpricedHolding` ([L366](contracts/src/v2/LockoutAccountV2.sol#L366)) |
+
+Both generations share the rest. A band sealed at 0 stays 0, and a positive band can stay or narrow but never reach 0. With `requireLiveFeed` off, the owner can buy a stock with no session feed with a positive minimum. Owner sells have no feed floor. Agent sells after a halt still need a seal, a live feed and the band.
+
+On v2, a seal or `tighten()` may switch `requireLiveFeed` on while such a holding remains. Gate 05 then checks the loss latch first, `MarkUnavailable` second and `UnpricedHolding` third. Selling every such holding to zero clears only `UnpricedHolding`; a halt or a broken session stays until the bell. `account_status` reports the generation in `version`, lists those holdings in `unpricedHoldings`, puts `UNPRICED_HOLDING` in `buyRestrictions` and `gate05`, and returns `buyAmountCeilingUsdg` as `null`.
 
 ## The seal
 
@@ -97,9 +117,10 @@ function seal(Rules calldata next, uint64 bell, uint256 bond) external locked on
 ```
 
 - The bell is at least `MIN_SEAL_DURATION` (1 hours) and at most `MAX_SEAL_DURATION` (7 days) away.
+- The band check above is v1's, at most 10,000 bps (`MarketChecks.BPS`). v2 refuses a band above `MAX_SLIPPAGE_BPS`, 1,000 bps, with the same `RuleOutOfRange()`.
 - The minimum bond is `minBondPerDay × ceil((unlockAt − now) / 1 day)` in $LOCKOUT, counted as the balance the account actually received.
 - The session uses the feeds the factory had set when it was sealed; a feed set later counts from the next session ([`sessionFeed`](contracts/src/LockoutAccount.sol#L521-L525)).
-- Without a registered session feed, open loss on that stock is excluded from daily loss. Its cost still uses the open cap. Selling realizes a gain or loss. Gains on cost carried into the seal do not offset session losses. The owner can buy with a positive minimum and the other gates clear, even with `requireLiveFeed` on. The agent cannot buy or sell it.
+- Without a registered session feed, open loss on that stock is excluded from daily loss. Its cost still uses the open cap. Selling realizes a gain or loss. Gains on cost carried into the seal do not offset session losses. The agent cannot buy or sell it. On v1 the owner can buy it with a positive minimum and the other gates clear, even with `requireLiveFeed` on. On v2 that needs `requireLiveFeed` off ([v1 and v2 accounts](#v1-and-v2-accounts)).
 - While sealed, [`setAgent`](contracts/src/LockoutAccount.sol#L164-L169) can only clear the agent, never name a new one.
 
 The ten rules, and what [`tighten(rules)`](contracts/src/LockoutAccount.sol#L206-L224) accepts while sealed. Anything else reverts with `CannotLoosenWhileSealed()`, and every accepted call runs the halt check at once.
@@ -113,13 +134,13 @@ The ten rules, and what [`tighten(rules)`](contracts/src/LockoutAccount.sol#L206
 | `maxTradesPerSession` | buys in the session; the last one halts | off | switched on, or lower; never back to 0 |
 | `cooldownSec` | pause on buys after a losing sell | no pause | equal or longer |
 | `maxFeedAgeSec` | oldest feed answer a buy accepts | no limit on owner buys; the agent's is 90,000 s | switched on, or lower; never back to 0 |
-| `maxSlippageBps` | fill against the feed price, at most 10,000 | no band, and the agent cannot trade | equal or lower, never 0 |
-| `requireLiveFeed` | a buy of a stock that has a feed needs that feed live | | switched on, never off |
+| `maxSlippageBps` | fill against the feed price, at most 10,000 on v1 and 1,000 on v2 | no band, and the agent cannot trade | 0 stays 0; a positive band equal or lower, never 0 |
+| `requireLiveFeed` | v1: a buy of a stock with a session feed needs that feed live. v2: every buy needs a live session feed on its stock, and a holding without one pauses buys | | switched on, never off |
 | `blockOutsideMintWindow` | buys only from Monday 02:00 to Saturday 02:00 Central European time ([`MintWindow.isOutside`](contracts/src/lib/MintWindow.sol#L37-L40), CET or CEST) | | switched on, never off |
 
 ## Gates
 
-Every buy runs [`_buy`](contracts/src/LockoutAccount.sol#L341-L370) and [`_buyOrderChecks`](contracts/src/LockoutAccount.sol#L372-L403): 21 gates, the owner's buys and the agent's alike, in this order: 01 to 05, 06 to 19, the swap, then 20 and 21. Gate 13 applies only to the agent key. A failing gate reverts with its error. The numbers are the `@gate` tags in the source and [`contracts/gate-lines.json`](contracts/gate-lines.json).
+Every buy runs [`_buy`](contracts/src/LockoutAccount.sol#L341-L370) and [`_buyOrderChecks`](contracts/src/LockoutAccount.sol#L372-L403): 21 gates, the owner's buys and the agent's alike, in this order: 01 to 05, 06 to 19, the swap, then 20 and 21. Gate 13 applies only to the agent key. A failing gate reverts with its error. The numbers are the `@gate` tags in the source and [`contracts/gate-lines.json`](contracts/gate-lines.json). The lines below are v1's; v2's are in [`contracts/gate-lines.v2.json`](contracts/gate-lines.v2.json).
 
 | Gate | Stops when | Error | Line |
 |---|---|---|---|
@@ -145,13 +166,13 @@ Every buy runs [`_buy`](contracts/src/LockoutAccount.sol#L341-L370) and [`_buyOr
 | 20 | `sharesOut == 0 \|\| sharesOut < minSharesOut` | `MinOutNotMet()` | [365](contracts/src/LockoutAccount.sol#L365) |
 | 21 | `fill above feed band` | `SlippageVsFeedExceeded()` | [368](contracts/src/LockoutAccount.sol#L368) |
 
-At gate 05, a measured loss at the daily limit latches the halt with zero fill. Otherwise a held stock with a registered but unreadable feed can cause `MarkUnavailable(address)`. A stale positive price still counts. A pending rebase can change stored cost at the first valid reading in a successful call.
+At gate 05, a measured loss at the daily limit latches the halt with zero fill. Otherwise a held stock with a registered but unreadable feed can cause `MarkUnavailable(address)`. A stale positive price still counts. A rebase still waiting for a price can change stored cost at the first valid reading in a successful call. v2 adds a third outcome at gate 05: with `requireLiveFeed` on, a holding with no session feed reverts the buy with `UnpricedHolding(address)` ([L366](contracts/src/v2/LockoutAccountV2.sol#L366)). Its gate 18 also refuses an order stock with no session feed ([L406](contracts/src/v2/LockoutAccountV2.sol#L406)).
 
 The agent key's buys and sells also need, for that stock ([`agentEligible`](contracts/src/lib/MarketChecks.sol#L31-L35)): a feed answer no older than `maxFeedAgeSec`, capped at `AGENT_MAX_FEED_AGE` (90,000 s, which also stands in for 0); the token's oracle not paused; and `maxSlippageBps` above 0. So the agent cannot trade a stock that has no feed.
 
 A sell runs [`_sell`](contracts/src/LockoutAccount.sol#L419-L445): seven gates. The owner's sells meet four of them: an amount, a tracked balance, a listed pool and the owner's own minimum. Agent sells also need a seal and a live feed. They can still pass after a halt and between the bell and release.
 
-The agent sell floor is `(10,000 − maxSlippageBps) / 10,000` of feed value. At 200 bps it is 98%. At 9,999 it is 0.01%. At 10,000 it is 0%, with the live feed and order minimum still required. Zero bps disables agent trades. The owner’s sell has no feed floor.
+The agent sell floor is `(10,000 − maxSlippageBps) / 10,000` of feed value. At 200 bps it is 98%. v2 caps the band at 1,000 bps, so its floor never falls below 90%. v1 accepts up to 10,000 bps: 0.01% at 9,999 and 0% at 10,000, with the live feed and order minimum still required. Zero bps disables agent trades. The owner’s sell has no feed floor.
 
 | Gate | Stops when | Error | Line | Owner's sells |
 |---|---|---|---|---|
@@ -228,7 +249,7 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 - **Owner** (`onlyOwner`): `depositUsdg`, `seal`, `tighten`, `manualHalt`, `setAgent`, `buy`, `sell`, `emergencyWithdraw`, and outside a session `withdraw` and `sweep`. The account pays out only to the owner.
 - **Agent key**: `buy` and `sell`. Every other function reverts with `NotOwner()`, and tokens never move to the agent.
 - **Anyone**: `tripIfBreached()`, and `release()` once the bell has passed.
-- **Factory owner** (`TimelockController`), on the factory only. Every owner call, including bond floor increases and cuts, listings and feed registration, must be scheduled publicly and wait at least 48 hours (172,800 seconds) before execution.
+- **Factory owner**, on the factory only. On v1, and on v2 once the [handover](#contracts) executes, every owner call through the `TimelockController` must be scheduled publicly and wait at least 48 hours (172,800 seconds) before execution.
   - [`setToken`](contracts/src/LockoutFactory.sol#L88-L101), once: the bond token. The bond floor's cap becomes a thousandth of its supply at that moment.
   - [`setMinBondPerDay`](contracts/src/LockoutFactory.sol#L103-L117): the floor stays at or below the `supply / 1000` cap set by `setToken`. The factory also requires at least 24 hours between raises and caps each raise at twice the current floor. Changes apply to later seals.
   - [`listAsset`](contracts/src/LockoutFactory.sol#L119-L127), [`setFeedOnce`](contracts/src/LockoutFactory.sol#L129-L133) and [`listPool`](contracts/src/LockoutFactory.sol#L144-L169): an 18-decimal stock, at most one 8-decimal feed for it, and USDG pools on Uniswap v3, MetaDEX, or Uniswap v4 without hooks or a dynamic fee. Nothing is ever unlisted or replaced.
@@ -237,11 +258,11 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 
 ### Hosted, read-only MCP
 
-Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its six tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy` and `preview_sell`. Quotes and previews accept tickers such as `NVDA` or token addresses. This release's [Registry manifest](server.json) pairs MCP Registry `0.4.4` with npm `0.4.3` and lists the hosted URL under `remotes`.
+Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its six tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy` and `preview_sell`. Quotes and previews accept tickers such as `NVDA` or token addresses. This release's [Registry manifest](server.json) pairs MCP Registry `0.4.5` with npm `0.4.4` and lists the hosted URL under `remotes`.
 
 ### Local MCP
 
-To execute `buy` and `sell`, run `npx -y lockout-mcp@0.4.3` locally with the account's agent key. These calls submit transactions and spend ETH on gas. Use the verified token address from the preview for either call. Follow the [agent procedure](mcp/skill/SKILL.md) before sending.
+For a v1 or v2 account, run `npx -y lockout-mcp@0.4.4` locally with the account's agent key. For v2, use the [v2 factory and Lens](mcp/README.md#v2-accounts). The `buy` and `sell` calls submit transactions and spend ETH on gas. Use the verified token address from the preview for either call. Follow the [agent procedure](mcp/skill/SKILL.md) before sending.
 
 `account_status` separates `lossHeadroomUsdg` from `openCostHeadroomUsdg`. The latter uses stored cost. `buyAmountCeilingUsdg` takes the least of tracked USDG, the per-trade cap and open cost headroom. Check `buyRestrictions` and preview every order. The balance check at gate 07 comes before the cost check at gate 12.
 
@@ -284,7 +305,7 @@ The [Halmos CI run](https://github.com/lockoutgate/lockout/actions/runs/48533938
 halmos --match-contract LockoutSymbolicTest --statistics
 ```
 
-`forge build` compiles with solc 0.8.35, Cancun, 200 optimizer runs and no IR ([`foundry.toml`](contracts/foundry.toml)). Sourcify reports exact matches for all four contracts. The commands below compare the account runtime to the local build and display the other three matches.
+`forge build` compiles with solc 0.8.35, Cancun, 200 optimizer runs and no IR ([`foundry.toml`](contracts/foundry.toml)). Sourcify reports exact matches for all seven contracts. The commands below compare the v1 account runtime to the local build and display the other six matches.
 
 ```sh
 cd contracts
@@ -295,6 +316,9 @@ curl -s "$sourcify/0x451725A29F3Fa20d075CC171991b746d3406A757?fields=runtimeByte
 curl -s "$sourcify/0xeAD444A07f59C89Fb4454F28854245D5D8E1f456" | jq '{match, runtimeMatch, creationMatch}'
 curl -s "$sourcify/0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42" | jq '{match, runtimeMatch, creationMatch}'
 curl -s "$sourcify/0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3" | jq '{match, runtimeMatch, creationMatch}'
+curl -s "$sourcify/0x0d0Ec8F1FcE3b6c24dF96EaE6e321d170be90Ca2" | jq '{match, runtimeMatch, creationMatch}'
+curl -s "$sourcify/0x949Bba3D7B67785d30BEdB1d3d965C6d30Cea72b" | jq '{match, runtimeMatch, creationMatch}'
+curl -s "$sourcify/0xc45C06d6241bd4A6AF90cEa61B4eaAf6DD90B334" | jq '{match, runtimeMatch, creationMatch}'
 ```
 
 `lockout-mcp` is published from this repository by [`publish.yml`](.github/workflows/publish.yml), which runs `npm ci`, the build and the tests before `npm publish --provenance`. The registry keeps the provenance; this prints the repository, workflow and commit a release was built from:
@@ -311,7 +335,7 @@ curl -s "$(npm view lockout-mcp dist.attestations.url)" \
 
 | You rely on | For |
 |---|---|
-| Each listed stock's Chainlink feed | The loss mark, the agent's eligibility and band, and `requireLiveFeed`. If a registered feed fails on a holding, gate 05 can latch or revert. The agent cannot trade that stock. |
+| Each listed stock's Chainlink feed | The loss mark, the agent's eligibility and band, and `requireLiveFeed`. If a registered feed fails on a holding, gate 05 can latch or revert. The agent cannot trade that stock. On v2 with `requireLiveFeed` on, a holding with no session feed holds every buy until the owner sells it to zero. |
 | Each stock token's issuer | `paused`, `oraclePaused` and the registry's `isBlocked` (gates 14 to 16). While an issuer pauses its token, it cannot be bought or sold anywhere, here included. |
 | The listed pools | Fill prices. The feed band can reject a fill. Owner sales have no feed floor. A MetaDEX pool's swap hook can raise that pool's fee, up to 10% on each side, or refuse its swaps; it cannot move the account's tokens. |
 | The 48h `TimelockController` (`0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3`) | One proposer wallet schedules factory changes publicly. Anyone can execute them after the delay. These calls govern additions to the stock, pool and feed lists and the bond floor for later seals. |

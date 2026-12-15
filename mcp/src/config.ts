@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { registry, type Version } from './mainnet.js';
 
 export const CHAIN_ID = 4663;
 export const PUBLIC_RPC = 'https://rpc.mainnet.chain.robinhood.com';
@@ -29,17 +30,31 @@ export function rpcUrls(env = process.env) {
   return urls;
 }
 
-export function configuration(env = process.env) {
+export function selection(env = process.env) {
+  const { LOCKOUT_FACTORY: factory, LOCKOUT_LENS: lens, LOCKOUT_VERSION: version } = env;
+  if ((factory === undefined) !== (lens === undefined)) throw new ToolError('Set both the factory and Lens');
+  const explicit = factory !== undefined || version !== undefined;
+  const row = registry.deployments.find(d =>
+    (version === undefined || version === d.version) &&
+    (factory === undefined || (address(factory, 'LOCKOUT_FACTORY') === d.factory && address(lens, 'LOCKOUT_LENS') === d.lens)) &&
+    (explicit || d.version === registry.creationVersion));
+  if (!row) throw new ToolError('Factory and Lens do not match a known deployment');
+  return { factory: row.factory, lens: row.lens, version: row.version, discover: !explicit };
+}
+
+export type Config = {
+  urls: URL[]; account: Address; factory: Address; lens: Address; version?: Version;
+  discover?: boolean; keyFile?: string; journal?: string;
+};
+export function configuration(env = process.env): Config {
   return {
     urls: rpcUrls(env),
-    factory: address(env.LOCKOUT_FACTORY, 'LOCKOUT_FACTORY'),
-    lens: address(env.LOCKOUT_LENS, 'LOCKOUT_LENS'),
+    ...selection(env),
     account: address(env.LOCKOUT_ACCOUNT, 'LOCKOUT_ACCOUNT'),
     keyFile: env.LOCKOUT_AGENT_KEY_FILE,
     journal: env.LOCKOUT_TX_JOURNAL,
   };
 }
-export type Config = ReturnType<typeof configuration>;
 
 export async function readSigner(keyFile?: string) {
   if (!keyFile) throw new ToolError('Set LOCKOUT_AGENT_KEY_FILE for trading');

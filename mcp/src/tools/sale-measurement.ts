@@ -1,5 +1,5 @@
 import { decodeEventLog, type Address, type Hex } from 'viem';
-import { accountAbi, Chain, encode } from '../contracts.js';
+import { contractsFor, Chain, encode } from '../contracts.js';
 import { ToolError } from '../config.js';
 import type { Receipt } from '../verdict.js';
 
@@ -9,6 +9,7 @@ export async function measureSale(
   chain: Chain, caller: Address, stock: Address, amount: bigint, minOut: bigint, ref: Hex, block: Hex, time: Hex,
 ): Promise<[bigint, bigint, bigint, number]> {
   const to = chain.config.account;
+  const { accountAbi } = contractsFor(chain.config.version);
   const data = encode(accountAbi, 'sell', [stock, amount, minOut, ref]);
   const result = await chain.rpc.request<SimulationBlock[]>('eth_simulateV1', [{
     blockStateCalls: [{ blockOverrides: { time }, calls: [{ to, from: caller, data }] }],

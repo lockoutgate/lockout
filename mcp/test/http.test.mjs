@@ -13,14 +13,14 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { decodeFunctionData, encodeFunctionResult, zeroAddress } from 'viem';
-import { factoryAbi, lensAbi } from '../dist/contracts.js';
+import { accountAbi, factoryAbi, lensAbi } from '../dist/contracts.js';
+import { FACTORY as factory, LENS as lens } from '../dist/mainnet.js';
+import { created, factoryReads, height, isFactory, owner } from './fixtures/created.mjs';
 import { serveHttp } from '../dist/http.js';
 
 const bin = fileURLToPath(new URL('../dist/server.js', import.meta.url));
 const schemaPath = new URL('./fixtures/tools-list-0.3.0.json', import.meta.url);
-const account = '0x0000000000000000000000000000000000000001';
-const factory = '0x0000000000000000000000000000000000000002';
-const lens = '0x0000000000000000000000000000000000000003';
+const account = '0x0000000000000000000000000000000000000002';
 const stock = '0x0000000000000000000000000000000000000004';
 const createClient = () => new Client({ name: 'http-check', version: '1.0.0' });
 const auth = (token) => ({ authorization: 'Bearer ' + token });
@@ -81,7 +81,7 @@ test('HTTP and stdio preserve the 0.3.0 shapes with explicit read and signing st
   const cli = await start(t, { LOCKOUT_AGENT_KEY_FILE: '' });
   const http = await connect(t, new StreamableHTTPClientTransport(new URL(cli.url)));
   const stdio = await connect(t, new StdioClientTransport({ command: process.execPath, args: [bin] }));
-  for (const client of [http, stdio]) assert.deepEqual(client.getServerVersion(), { name: 'lockout-mcp', version: '0.4.3' });
+  for (const client of [http, stdio]) assert.deepEqual(client.getServerVersion(), { name: 'lockout-mcp', version: '0.4.4' });
   const reference = await readFile(schemaPath, 'utf8');
   assert.equal(createHash('sha256').update(reference).digest('hex'),
     '2b90b12ce456b0a7cf8cf0abc8a1e810cce9487d502b9cfbcd525f18d37b2331');
@@ -136,7 +136,7 @@ test('HTTP validates path, host, origin, authorization, method and body in order
   const accepted = await raw(server.url, { headers: { ...auth(token), host: 'localhost:8787', origin: 'http://[::1]:8787' } });
   assert.equal(accepted.status, 200);
   assert.equal(accepted.headers['mcp-session-id'], undefined);
-  assert.equal(JSON.parse(accepted.body).result.serverInfo.version, '0.4.3');
+  assert.equal(JSON.parse(accepted.body).result.serverInfo.version, '0.4.4');
 });
 
 test('unsafe binding and key configuration are refused before listening', async (t) => {
@@ -226,17 +226,18 @@ test('HTTP responses and process output do not expose credentials or the key pat
       chainRequests.push(method);
       let result;
       if (method === 'eth_chainId') result = '0x1237';
-      else if (method === 'eth_getBlockByNumber') result = { number: '0x10', timestamp: '0x1', hash: '0x' + '99'.repeat(32) };
+      else if (method === 'eth_getBlockByNumber') result = { number: height, timestamp: '0x1', hash: '0x' + '99'.repeat(32) };
+      else if (method === 'eth_getLogs') result = [created(account)];
       else {
         assert.equal(method, 'eth_call');
         const [{ to, data }] = params;
-        const abi = to === factory ? factoryAbi : lensAbi;
+        const abi = isFactory(to) ? factoryAbi : to === lens ? lensAbi : accountAbi;
         const { functionName } = decodeFunctionData({ abi, data });
         const state = { exists: true, sealed_: false, halted: false, sessionBroken: false, sessionId: 0n, unlockAt: 0n,
           sealedFeedSeq: 0n, cooldownUntil: 0n, rules, bondToken: zeroAddress, bondAmount: 0n, trackedUsdg: 100n,
           realizedPnlUsdg: 0n, unrealizedLossUsdg: 0n, effectiveTotalLossUsdg: 0n, sessionTradeCount: 0,
           consecutiveLosses: 0, agent: zeroAddress, positions: [], unavailable: [] };
-        result = encodeFunctionResult({ abi, functionName, result: { isAccount: true, factory, accountState: state }[functionName] });
+        result = encodeFunctionResult({ abi, functionName, result: { isAccount: to === factory, factory, owner, accountState: state }[functionName] });
       }
       res.end(JSON.stringify({ jsonrpc: '2.0', id, result }));
     } catch { res.writeHead(500).end('{}'); }
@@ -261,5 +262,5 @@ test('HTTP responses and process output do not expose credentials or the key pat
   assert.equal(responses[0].status, 401);
   assert(JSON.parse(responses[1].body).result?.isError || JSON.parse(responses[1].body).error);
   assert.equal(JSON.parse(responses[2].body).result.structuredContent.trackedUsdg.raw, '100');
-  assert.deepEqual(chainRequests, ['eth_chainId', 'eth_getBlockByNumber', 'eth_call', 'eth_call', 'eth_call']);
+  assert.deepEqual(chainRequests, ['eth_chainId', 'eth_getBlockByNumber', ...Array(factoryReads + 4).fill('eth_call'), 'eth_getLogs', 'eth_call']);
 });
