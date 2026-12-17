@@ -68,7 +68,7 @@ Robinhood Chain, chain id `4663`. The v1 factory starts at block `123592326` and
 
 The v1 factory's `owner()` is the `TimelockController`, with a minimum delay of 172,800 seconds (48 hours).
 
-At 2026-12-15 03:00:39 UTC, the deployer `0x9f4dd0738d0c99835CDDBCf0C7bf41Dd5e39f1cc` owned the v2 factory. The same timelock (`0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3`) had a [scheduled call to `acceptOwnership()`](https://robin.etherscan.io/tx/0x76c9308447d9d4e4d970673c7162cd80e4b629ea3e636b90fb5078d585c2edfc) in state `Waiting`. Anyone can execute it from 2026-12-17 03:00:39 UTC. The deployer retains control until the call succeeds.
+In block 140476331 (2026-12-17 17:18:27 UTC), the v1 factory's 48-hour timelock `0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3` took ownership of the v2 factory from the deployer `0x9f4dd0738d0c99835CDDBCf0C7bf41Dd5e39f1cc` via [`execute(acceptOwnership)`](https://robin.etherscan.io/tx/0x9f7319586988d342ace9e46e1118e2ade4382466d2dea9c10a3a140318b9daa6).
 
 [`createAccount(agent)`](contracts/src/LockoutFactory.sol#L80-L86) clones the implementation (OpenZeppelin `Clones`) for the caller, who becomes the account's owner, and names the agent key; the agent cannot be the owner. The factory keeps the lists every account reads live: listed stocks, their USDG pools on Uniswap v3, MetaDEX and Uniswap v4, one Chainlink feed per stock, the bond token and its per-day floor. Its `usdg`, `registry`, `accountImplementation` and the three venue addresses are immutable. The account enforces the rules. The Lens only reads: [`previewBuy` and `previewSell`](contracts/src/LockoutLens.sol#L78-L115) run the account's own `simulateBuy` and `simulateSell` and return the gate that would stop an order, and [`accountState`](contracts/src/LockoutLens.sol#L131) and [`markets`](contracts/src/LockoutLens.sol#L210-L217) gather a page's or an agent's reads into one call. Nothing upgrades, and the factory owner has no function that reaches into an account.
 
@@ -249,7 +249,7 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 - **Owner** (`onlyOwner`): `depositUsdg`, `seal`, `tighten`, `manualHalt`, `setAgent`, `buy`, `sell`, `emergencyWithdraw`, and outside a session `withdraw` and `sweep`. The account pays out only to the owner.
 - **Agent key**: `buy` and `sell`. Every other function reverts with `NotOwner()`, and tokens never move to the agent.
 - **Anyone**: `tripIfBreached()`, and `release()` once the bell has passed.
-- **Factory owner**, on the factory only. On v1, and on v2 once the [handover](#contracts) executes, every owner call through the `TimelockController` must be scheduled publicly and wait at least 48 hours (172,800 seconds) before execution.
+- **Factory owner**, on the factory only. On [both v1 and v2](#contracts), every owner call through the `TimelockController` must be scheduled publicly and wait at least 48 hours (172,800 seconds) before execution.
   - [`setToken`](contracts/src/LockoutFactory.sol#L88-L101), once: the bond token. The bond floor's cap becomes a thousandth of its supply at that moment.
   - [`setMinBondPerDay`](contracts/src/LockoutFactory.sol#L103-L117): the floor stays at or below the `supply / 1000` cap set by `setToken`. The factory also requires at least 24 hours between raises and caps each raise at twice the current floor. Changes apply to later seals.
   - [`listAsset`](contracts/src/LockoutFactory.sol#L119-L127), [`setFeedOnce`](contracts/src/LockoutFactory.sol#L129-L133) and [`listPool`](contracts/src/LockoutFactory.sol#L144-L169): an 18-decimal stock, at most one 8-decimal feed for it, and USDG pools on Uniswap v3, MetaDEX, or Uniswap v4 without hooks or a dynamic fee. Nothing is ever unlisted or replaced.
@@ -258,24 +258,22 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 
 ### Hosted, read-only MCP
 
-Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its six tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy` and `preview_sell`. Quotes and previews accept tickers such as `NVDA` or token addresses. This release's [Registry manifest](server.json) pairs MCP Registry `0.4.5` with npm `0.4.4` and lists the hosted URL under `remotes`.
+Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its six tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy` and `preview_sell`. Quotes and previews accept tickers such as `NVDA` or token addresses. This release's [Registry manifest](server.json) pairs MCP Registry `0.4.6` with npm `0.4.5` and lists the hosted URL under `remotes`.
 
 ### Local MCP
 
-For a v1 or v2 account, run `npx -y lockout-mcp@0.4.4` locally with the account's agent key. For v2, use the [v2 factory and Lens](mcp/README.md#v2-accounts). The `buy` and `sell` calls submit transactions and spend ETH on gas. Use the verified token address from the preview for either call. Follow the [agent procedure](mcp/skill/SKILL.md) before sending.
+Set only `LOCKOUT_ACCOUNT` to read a v1 or v2 account and preview orders. `lockout-mcp@0.4.5` checks which factory created the account and uses its Lens. To trade, set `LOCKOUT_AGENT_KEY_FILE` to the absolute path of the agent key file. The `buy` and `sell` calls submit transactions and spend ETH on gas. Use the verified token address from the preview for either call. Follow the [agent procedure](mcp/skill/SKILL.md) before sending.
 
 `account_status` separates `lossHeadroomUsdg` from `openCostHeadroomUsdg`. The latter uses stored cost. `buyAmountCeilingUsdg` takes the least of tracked USDG, the per-trade cap and open cost headroom. Check `buyRestrictions` and preview every order. The balance check at gate 07 comes before the cost check at gate 12.
 
-`mcp/` is `lockout-mcp`, an MCP server over stdio or Streamable HTTP that trades one account with its agent key.
-Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
+The local server runs over stdio or Streamable HTTP. For a new account, `npx -y lockout-mcp@0.4.5 init` creates a local agent key and prints client settings and a lock page link with the agent address filled in.
 Read the account, quote a stock and preview an order with the [Claude, OpenAI and Gemini examples](examples/).
 
 ```sh
-claude mcp add lockout -e LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456 -e LOCKOUT_LENS=0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42 \
-  -e LOCKOUT_ACCOUNT=<your account> -e LOCKOUT_AGENT_KEY_FILE=<absolute path of the key file> -- npx -y lockout-mcp
+claude mcp add lockout -e LOCKOUT_ACCOUNT="<account>" -- npx -y lockout-mcp@0.4.5
 ```
 
-In Claude Code it also installs as a plugin with the skill: `/plugin marketplace add lockoutgate/lockout`, then `/plugin install lockout@lockoutgate`. `lockout-mcp --http` serves the same tools over Streamable HTTP; [`mcp/README.md`](mcp/README.md) has the settings.
+In Claude Code, run `/plugin marketplace add lockoutgate/lockout`, then `/plugin install lockout@lockoutgate`. The plugin adds the skill and asks for the account address. Leave the key file empty for reads and previews. The server finds the factory and Lens automatically.
 
 | Tool | Does |
 |---|---|
@@ -285,7 +283,7 @@ In Claude Code it also installs as a plugin with the skill: `/plugin marketplace
 | `preview_buy`, `preview_sell` | Reads the account's verdict on one order, with no transaction |
 | `buy`, `sell` | Sends the order with the agent key and reports the verdict from its receipt |
 
-[`config.ts`](mcp/src/config.ts) reads `LOCKOUT_FACTORY`, `LOCKOUT_LENS` and `LOCKOUT_ACCOUNT`; `LOCKOUT_AGENT_KEY_FILE`, an absolute path, is needed only to trade; `LOCKOUT_RPC_URL` replaces the public endpoint. A trade comes back `EXECUTED`, `REJECTED_HALT_LATCHED` or `REJECTED_REVERT`. [`mcp/README.md`](mcp/README.md) covers the settings, FIG. 3 and how to read the three; [`mcp/skill/SKILL.md`](mcp/skill/SKILL.md) is the procedure for the agent.
+To pin a deployment, set `LOCKOUT_FACTORY` and `LOCKOUT_LENS` together using a matching [v1 or v2 pair](mcp/README.md#v2-accounts). For automatic detection, omit both settings. [`config.ts`](mcp/src/config.ts) rejects empty addresses. `LOCKOUT_RPC_URL` replaces the public endpoint. A trade comes back `EXECUTED`, `REJECTED_HALT_LATCHED` or `REJECTED_REVERT`. [`mcp/README.md`](mcp/README.md) covers the settings, FIG. 3 and how to read the three. [`mcp/skill/SKILL.md`](mcp/skill/SKILL.md) is the procedure for the agent.
 
 **Listings.** [DefiLlama · 9616](https://defillama.com/protocol/lockout) · [HoodL2](https://hoodl2.com/entity/lockout) · [ERC-8004 #26906](https://erc-8004.quicknode.com/agents/robinhood-mainnet/26906) · [ClawHub](https://clawhub.ai/lockoutgate/skills/lockout-mcp) · [skills.sh](https://www.skills.sh/lockoutgate/lockout/lockout-mcp).
 

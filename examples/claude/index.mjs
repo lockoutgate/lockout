@@ -19,8 +19,6 @@ async function main() {
     args: LOCKOUT_MCP_COMMAND ? [LOCKOUT_MCP_COMMAND] : ['-y', 'lockout-mcp'],
     stderr: 'ignore',
     env: {
-      LOCKOUT_FACTORY: '0xeAD444A07f59C89Fb4454F28854245D5D8E1f456',
-      LOCKOUT_LENS: '0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42',
       LOCKOUT_ACCOUNT,
       ...(live ? { LOCKOUT_AGENT_KEY_FILE } : {}),
     },

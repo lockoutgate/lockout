@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { encodeErrorResult, numberToHex, zeroAddress } from 'viem';
-import { selection } from '../dist/config.js';
-import { contractsFor } from '../dist/contracts.js';
+import { configuration, readSigner, selection, ToolError } from '../dist/config.js';
+import { Chain, contractsFor } from '../dist/contracts.js';
 import { validateRegistry } from '../dist/deployments.mjs';
 import { creationRows, identifyAccount, logWindows, MembershipError } from '../dist/identity.mjs';
 import { primary, registry } from '../dist/mainnet.js';
@@ -57,6 +57,77 @@ test('only a configured pair can be selected and the creation default is indepen
     assert.throws(() => validateRegistry(input));
   }
   assert.throws(() => validateRegistry({ deployments: [primary], creationVersion: 'v2' }));
+});
+
+test('only omitted addresses allow discovery, and explicit pairs must match their version', () => {
+  const [v1, v2] = registry.deployments;
+  const base = { LOCKOUT_ACCOUNT: account };
+  for (const parse of [selection, configuration]) {
+    assert.equal(parse(base).discover, true);
+    for (const d of [v1, v2]) {
+      const pair = { LOCKOUT_FACTORY: d.factory, LOCKOUT_LENS: d.lens };
+      for (const settings of [pair, { ...pair, LOCKOUT_VERSION: d.version }, { LOCKOUT_VERSION: d.version }]) {
+        const { factory, lens, version, discover } = parse({ ...base, ...settings });
+        assert.deepEqual({ factory, lens, version, discover },
+          { factory: d.factory, lens: d.lens, version: d.version, discover: false });
+      }
+      const conflicting = d === v1 ? v2 : v1;
+      for (const settings of [
+        { LOCKOUT_FACTORY: d.factory }, { LOCKOUT_LENS: d.lens },
+        { ...pair, LOCKOUT_FACTORY: '' }, { ...pair, LOCKOUT_LENS: '' },
+        { ...pair, LOCKOUT_LENS: conflicting.lens }, { ...pair, LOCKOUT_VERSION: conflicting.version },
+      ]) assert.throws(() => parse({ ...base, ...settings }), ToolError);
+    }
+    for (const settings of [
+      { LOCKOUT_FACTORY: '' }, { LOCKOUT_LENS: '' }, { LOCKOUT_FACTORY: '', LOCKOUT_LENS: '' },
+      { LOCKOUT_VERSION: '' }, { LOCKOUT_VERSION: 'v3' }, { LOCKOUT_FACTORY: other, LOCKOUT_LENS: stock },
+    ]) assert.throws(() => parse({ ...base, ...settings }), ToolError);
+  }
+  for (const settings of [{}, { LOCKOUT_ACCOUNT: '' }, { LOCKOUT_ACCOUNT: 'invalid' }]) {
+    assert.throws(() => configuration(settings), /LOCKOUT_ACCOUNT/);
+  }
+});
+
+test('account-only reads follow the registered Lens with an omitted or empty key file', async () => {
+  const block = numberToHex(Math.max(...registry.deployments.map(d => d.factoryBlock)) + 1);
+  for (const d of registry.deployments) {
+    for (const key of [{}, { LOCKOUT_AGENT_KEY_FILE: '' }]) {
+      const config = configuration({ LOCKOUT_ACCOUNT: account, ...key });
+      assert.equal(config.discover, true);
+      assert.equal(config.keyFile, key.LOCKOUT_AGENT_KEY_FILE);
+      const chain = new Chain(config);
+      chain.rpc.request = async method => {
+        if (method === 'eth_chainId') return '0x1237';
+        assert.equal(method, 'eth_getBlockByNumber');
+        return { number: block };
+      };
+      chain.logs = async filters => filters.map(({ address, toBlock }) => {
+        assert.equal(address, d.factory);
+        return toBlock === block ? [{ ...created(account, BigInt(block)), address }] : [];
+      });
+      chain.call = async (to, abi, name, args, at) => {
+        assert.equal(at, block);
+        if (name === 'isAccount') {
+          assert.deepEqual(args, [account]);
+          return to === d.factory;
+        }
+        if (name === 'factory') {
+          assert([d.lens, account].includes(to));
+          return d.factory;
+        }
+        if (name === 'owner') { assert.equal(to, account); return owner; }
+        assert.equal(name, 'accountState');
+        assert.equal(to, d.lens);
+        assert.deepEqual(args, [account]);
+        return { exists: true };
+      };
+      const head = await chain.check();
+      assert.equal(chain.config.version, d.version);
+      assert.equal(chain.config.factory, d.factory);
+      assert.equal((await chain.state(head.number)).exists, true);
+      await assert.rejects(readSigner(config.keyFile), /LOCKOUT_AGENT_KEY_FILE for trading/);
+    }
+  }
 });
 
 function fixture(changes = {}) {

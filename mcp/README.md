@@ -34,23 +34,20 @@ The local package provides seven tools for one lockout account on Robinhood Chai
 
 The [Halmos CI run](https://github.com/lockoutgate/lockout/actions/runs/48533938210) passed seven bounded symbolic checks across 74 paths. Find the protocol on [DefiLlama · 9616](https://defillama.com/protocol/lockout) and [HoodL2](https://hoodl2.com/entity/lockout), its identity at [ERC-8004 #26906](https://erc-8004.quicknode.com/agents/robinhood-mainnet/26906), and the agent procedure on [ClawHub](https://clawhub.ai/lockoutgate/skills/lockout-mcp) and [skills.sh](https://www.skills.sh/lockoutgate/lockout/lockout-mcp).
 
-The npm release `lockout-mcp@0.4.4` supports v1 and v2. The `npx` commands below use the v1 factory and Lens. For a [v2 account](#v2-accounts), use the v2 factory and Lens.
+`lockout-mcp@0.4.5` supports v1 and v2. Set only `LOCKOUT_ACCOUNT` to read a v1 or [v2 account](#v2-accounts) and preview orders. The server checks which factory created the account and uses its Lens.
 
-Run `npx -y lockout-mcp init` to create a local agent key and print client setup and a lock page link that fills in the agent address.
-
-- `npx -y lockout-mcp doctor --account <address>` checks the account, agent, feeds and sealed headroom.
-- `npx -y lockout-mcp watch <address>` follows session events and prints links to their records.
-
+- `npx -y lockout-mcp@0.4.5 doctor --account <address>` checks the account, agent, feeds and sealed headroom.
+- `npx -y lockout-mcp@0.4.5 watch <address>` follows session events and prints links to their records.
 
 ```sh
-# seven tools on one account; the key file is opened only to trade
-claude mcp add lockout -e LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456 -e LOCKOUT_LENS=0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42 \
-  -e LOCKOUT_ACCOUNT=<account> -e LOCKOUT_AGENT_KEY_FILE=<absolute path of agent.key> -- npx -y lockout-mcp
+claude mcp add lockout -e LOCKOUT_ACCOUNT="<account>" -- npx -y lockout-mcp@0.4.5
 ```
 
 ## Set up
 
-1. **Make the agent's key.** Run `npx -y lockout-mcp init`, or use `cast` below. Use a key other than the owner's. The file holds one `0x`-prefixed hex line, readable only by you:
+If you already have an account, go to step 3. To trade, add the agent key file to the client settings.
+
+1. **Make the agent's key.** Run `npx -y lockout-mcp@0.4.5 init` to create a local agent key and print client settings and a lock page link with the agent address filled in. You can also use `cast` below. Use a key other than the owner's. The file holds one `0x`-prefixed hex line, readable only by you.
 
 ```sh
 cast wallet new | awk '$1 == "Private" {print $3}' > agent.key && chmod 600 agent.key
@@ -63,16 +60,14 @@ cast wallet address --private-key "$(cat agent.key)"     # the address the owner
 Claude Code:
 
 ```sh
-claude mcp add lockout -e LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456 -e LOCKOUT_LENS=0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42 \
-  -e LOCKOUT_ACCOUNT=<account> -e LOCKOUT_AGENT_KEY_FILE=<absolute path of agent.key> -- npx -y lockout-mcp
+claude mcp add lockout -e LOCKOUT_ACCOUNT="<account>" -- npx -y lockout-mcp@0.4.5
 ```
 
 Claude Desktop and Cursor:
 
 ```json
-{ "mcpServers": { "lockout": { "command": "npx", "args": ["-y", "lockout-mcp"],
-  "env": { "LOCKOUT_FACTORY": "0xeAD444A07f59C89Fb4454F28854245D5D8E1f456", "LOCKOUT_LENS": "0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42",
-           "LOCKOUT_ACCOUNT": "<account>", "LOCKOUT_AGENT_KEY_FILE": "<absolute path of agent.key>" } } } }
+{ "mcpServers": { "lockout": { "command": "npx", "args": ["-y", "lockout-mcp@0.4.5"],
+  "env": { "LOCKOUT_ACCOUNT": "<account>" } } } }
 ```
 
 Codex:
@@ -80,19 +75,20 @@ Codex:
 ```toml
 [mcp_servers.lockout]
 command = "npx"
-args = ["-y", "lockout-mcp"]
-env = { LOCKOUT_FACTORY = "0xeAD444A07f59C89Fb4454F28854245D5D8E1f456", LOCKOUT_LENS = "0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42", LOCKOUT_ACCOUNT = "<account>", LOCKOUT_AGENT_KEY_FILE = "<absolute path of agent.key>" }
+args = ["-y", "lockout-mcp@0.4.5"]
+env = { LOCKOUT_ACCOUNT = "<account>" }
 ```
 
 | Setting | Meaning |
 |---|---|
-| `LOCKOUT_FACTORY`, `LOCKOUT_LENS`, `LOCKOUT_ACCOUNT` | Required. On every call the server checks chain 4663, that the factory created the account, and that the Lens reads the same factory. |
-| `LOCKOUT_AGENT_KEY_FILE` | Needed to trade. An absolute path; the server opens it as given. |
+| `LOCKOUT_ACCOUNT` | Required. On every call the server checks chain 4663, that the factory created the account, and that the Lens reads the same factory. |
+| `LOCKOUT_AGENT_KEY_FILE` | Required to trade. Set it to the absolute path of the agent key file. Leave it empty for reads and previews. |
+| `LOCKOUT_FACTORY`, `LOCKOUT_LENS` | Optional. To pin a deployment, set both to a [matching pair](#v2-accounts). Otherwise omit both. |
 | `LOCKOUT_RPC_URL` | Replaces the public endpoint, `https://rpc.mainnet.chain.robinhood.com`. Sell previews read with `eth_simulateV1`, so it must support that. |
 | `LOCKOUT_RPC_FALLBACK` | A second endpoint, tried after the first. |
 | `LOCKOUT_TX_JOURNAL` | A local JSONL file that gets each sent transaction's hash and outcome. A reverted transaction has no logs, so this is where its hash is kept. |
 
-**Claude Code plugin.** The repository is also a plugin marketplace. The plugin starts this server with the factory and Lens filled in, asks for the account and the key file, and adds the skill. Leave the key file empty to keep to the read and preview tools.
+**Claude Code plugin.** The plugin adds the skill and asks for the account address. Leave the key file empty for reads and previews. The server finds the factory and Lens automatically.
 
 ```text
 /plugin marketplace add lockoutgate/lockout
@@ -102,8 +98,7 @@ env = { LOCKOUT_FACTORY = "0xeAD444A07f59C89Fb4454F28854245D5D8E1f456", LOCKOUT_
 **Over HTTP.** `lockout-mcp --http` serves the same seven tools over Streamable HTTP at `/mcp`, for an agent that cannot start a local process, such as one in a container or a workflow tool.
 
 ```sh
-LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456 LOCKOUT_LENS=0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42 LOCKOUT_ACCOUNT=<account> \
-  npx -y lockout-mcp --http          # http://127.0.0.1:8787/mcp
+LOCKOUT_ACCOUNT="<account>" npx -y lockout-mcp@0.4.5 --http  # http://127.0.0.1:8787/mcp
 ```
 
 | Setting | Meaning |
@@ -119,15 +114,25 @@ The package ships [`skill/SKILL.md`](skill/SKILL.md), the procedure for reading 
 
 The v2 factory starts at block `138319420`. It creates accounts from `LockoutAccountV2` at `0x949Bba3D7B67785d30BEdB1d3d965C6d30Cea72b`. The three operator accounts keep their v1 pair.
 
-For a client built from source with both deployments, run `node dist/server.js` in the built `mcp` directory for stdio, or add `--http` for HTTP. Set the same three variables in either case. Use the account address in `LOCKOUT_ACCOUNT`. The implementation address above identifies the code.
+Set `LOCKOUT_ACCOUNT` to the account address. If you built the server from source, run `node dist/server.js` in the built `mcp` directory for stdio, or add `--http` for HTTP.
+
+To pin a deployment, add one of the following pairs to your client settings. Empty addresses, partial pairs and mixed versions are rejected. For automatic detection, omit both settings.
+
+**v1**
+
+```sh
+export LOCKOUT_FACTORY=0xeAD444A07f59C89Fb4454F28854245D5D8E1f456
+export LOCKOUT_LENS=0xfbCAcd8748a473a4778a43B1bCd2dB3B563daA42
+```
+
+**v2**
 
 ```sh
 export LOCKOUT_FACTORY=0x0d0Ec8F1FcE3b6c24dF96EaE6e321d170be90Ca2
 export LOCKOUT_LENS=0xc45C06d6241bd4A6AF90cEa61B4eaAf6DD90B334
-export LOCKOUT_ACCOUNT="<your v2 account address>"
 ```
 
-At 2026-12-15 03:00:39 UTC, the deployer `0x9f4dd0738d0c99835CDDBCf0C7bf41Dd5e39f1cc` owned the v2 factory. The v1 timelock `0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3` showed `Waiting` for its [scheduled call to accept ownership](https://robin.etherscan.io/tx/0x76c9308447d9d4e4d970673c7162cd80e4b629ea3e636b90fb5078d585c2edfc). Anyone can execute the call from 2026-12-17 03:00:39 UTC. The timelock takes ownership only if the call succeeds.
+In block 140476331 (2026-12-17 17:18:27 UTC), the v1 factory's 48-hour timelock `0x6BbC8092ef228769C91Ac402d6B0A0a00CD0EeE3` took ownership of the v2 factory from the deployer `0x9f4dd0738d0c99835CDDBCf0C7bf41Dd5e39f1cc` via [`execute(acceptOwnership)`](https://robin.etherscan.io/tx/0x9f7319586988d342ace9e46e1118e2ade4382466d2dea9c10a3a140318b9daa6).
 
 ## One buy
 
@@ -173,7 +178,7 @@ When the server cannot get that far, the tool returns an error and no verdict:
 | `Set LOCKOUT_AGENT_KEY_FILE for trading`, `Agent key file is unreadable or invalid` | Point the setting at the key file: one `0x` line of 64 hex digits. |
 | `This key is not the agent of this account` | The owner named another agent, or cleared it. Nothing was sent. |
 | `Insufficient ETH for transaction gas` | Send the agent's address ETH. Nothing was sent. |
-| `RPC chain ID must be 4663`, `Account is outside the configured factory`, `Lens factory does not match` | Check the endpoint and the three addresses. |
+| `RPC chain ID must be 4663`, `Account is outside the configured factory`, `Lens factory does not match` | Check the endpoint and the account address. If you pinned a deployment, check both addresses in the pair. |
 | `Lens and account simulation disagree` | The two reads gave different answers at one block. Nothing was sent; read again. |
 | `Transaction receipt was unavailable within 30 seconds` | The reply carries `txHash`. Look it up before sending anything new. |
 

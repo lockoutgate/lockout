@@ -9,7 +9,7 @@ import { addressPattern, invalidStock, readStockPattern, stockDescription } from
 import type { makeTrader } from './tools/trade.js';
 
 export function buildServer(trade: ReturnType<typeof makeTrader>): McpServer {
-  const server = new McpServer({ name: 'lockout-mcp', version: '0.4.4' });
+  const server = new McpServer({ name: 'lockout-mcp', version: '0.4.5' });
   const stock = z.string().regex(readStockPattern, invalidStock).describe(stockDescription);
   const signedStock = z.string().regex(addressPattern, 'Use the 0x token address from the preview.')
     .refine((value) => isAddress(value), 'Expected a valid token address.')
