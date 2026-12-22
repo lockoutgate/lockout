@@ -1,0 +1,65 @@
+{
+  "schema": "oak-recipe/v1",
+  "project": "lockout",
+  "name": "scoped-buy",
+  "description": "Choose one order from a sealed account. A partial fill or a loss halt with zero shares uses the grant.",
+  "chainId": 4663,
+  "contract": "0xbF3E441f45BC29cf946052fD3FC574F9e1538c7b",
+  "function": {
+    "type": "function",
+    "name": "executeBuy",
+    "inputs": [
+      {
+        "name": "account",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "sessionId",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "grantId",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "choice",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "sharesOut",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  "inputs": [
+    {
+      "name": "account",
+      "type": "address",
+      "description": "The v2 account holding the order funds."
+    },
+    {
+      "name": "sessionId",
+      "type": "uint64",
+      "description": "The current sealed session number as a decimal string."
+    },
+    {
+      "name": "grantId",
+      "type": "bytes32",
+      "description": "The 32-byte identifier of the exact grant you reviewed."
+    },
+    {
+      "name": "choice",
+      "type": "uint8",
+      "description": "Candidate position as a decimal string, starting at 0."
+    }
+  ],
+  "kind": "tx"
+}

@@ -1,0 +1,474 @@
+{
+  "chainId": 4663,
+  "factory": "0x0d0Ec8F1FcE3b6c24dF96EaE6e321d170be90Ca2",
+  "address": "0xbF3E441f45BC29cf946052fD3FC574F9e1538c7b",
+  "genesis": "0xaad15f3d702aaea00caf3e9bb56395efe9127bc3b31b24921abf1eee3409305c",
+  "blockNumber": "0x899719a",
+  "blockHash": "0x48b8cea52c88de44e8d677252c6783b439784b25e0ed251604f22b7568706c02",
+  "transactionHash": "0x869f70c4c49c5f54209a000b574aa6b9841d7686e21fa96643df2d345b403253",
+  "transactionIndex": "0x6",
+  "creationHash": "0xf9a96f060871757a00380f23717496d62d903e0275503cd84e2f5be02a7c3a76",
+  "codeHash": "0x32a6ecd51a4d62c39d792b89dabc7285298e3d3aab851d46f74a7fdfc2a5bf6f",
+  "abi": [
+    {
+      "type": "function",
+      "name": "FACTORY",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "",
+          "type": "address",
+          "internalType": "contract IV2Registry"
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "function",
+      "name": "cancelGrant",
+      "inputs": [
+        {
+          "name": "account",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "sessionId",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "grantId",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "outputs": [],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "configureGrant",
+      "inputs": [
+        {
+          "name": "account",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "sessionId",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "expectedRevision",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "terms",
+          "type": "tuple",
+          "internalType": "struct ScopedBuyDelegate.Terms",
+          "components": [
+            {
+              "name": "executor",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "expiresAt",
+              "type": "uint64",
+              "internalType": "uint64"
+            },
+            {
+              "name": "usdgIn",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "candidates",
+              "type": "tuple[]",
+              "internalType": "struct ScopedBuyDelegate.Candidate[]",
+              "components": [
+                {
+                  "name": "stock",
+                  "type": "address",
+                  "internalType": "address"
+                },
+                {
+                  "name": "poolRef",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
+                },
+                {
+                  "name": "minSharesOut",
+                  "type": "uint256",
+                  "internalType": "uint256"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "grantId",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "executeBuy",
+      "inputs": [
+        {
+          "name": "account",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "sessionId",
+          "type": "uint64",
+          "internalType": "uint64"
+        },
+        {
+          "name": "grantId",
+          "type": "bytes32",
+          "internalType": "bytes32"
+        },
+        {
+          "name": "choice",
+          "type": "uint8",
+          "internalType": "uint8"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sharesOut",
+          "type": "uint256",
+          "internalType": "uint256"
+        }
+      ],
+      "stateMutability": "nonpayable"
+    },
+    {
+      "type": "function",
+      "name": "grant",
+      "inputs": [
+        {
+          "name": "account",
+          "type": "address",
+          "internalType": "address"
+        },
+        {
+          "name": "sessionId",
+          "type": "uint64",
+          "internalType": "uint64"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "",
+          "type": "tuple",
+          "internalType": "struct ScopedBuyDelegate.Grant",
+          "components": [
+            {
+              "name": "id",
+              "type": "bytes32",
+              "internalType": "bytes32"
+            },
+            {
+              "name": "revision",
+              "type": "uint64",
+              "internalType": "uint64"
+            },
+            {
+              "name": "cancelled",
+              "type": "bool",
+              "internalType": "bool"
+            },
+            {
+              "name": "consumed",
+              "type": "bool",
+              "internalType": "bool"
+            },
+            {
+              "name": "choice",
+              "type": "uint8",
+              "internalType": "uint8"
+            },
+            {
+              "name": "sharesOut",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "terms",
+              "type": "tuple",
+              "internalType": "struct ScopedBuyDelegate.Terms",
+              "components": [
+                {
+                  "name": "executor",
+                  "type": "address",
+                  "internalType": "address"
+                },
+                {
+                  "name": "expiresAt",
+                  "type": "uint64",
+                  "internalType": "uint64"
+                },
+                {
+                  "name": "usdgIn",
+                  "type": "uint256",
+                  "internalType": "uint256"
+                },
+                {
+                  "name": "candidates",
+                  "type": "tuple[]",
+                  "internalType": "struct ScopedBuyDelegate.Candidate[]",
+                  "components": [
+                    {
+                      "name": "stock",
+                      "type": "address",
+                      "internalType": "address"
+                    },
+                    {
+                      "name": "poolRef",
+                      "type": "bytes32",
+                      "internalType": "bytes32"
+                    },
+                    {
+                      "name": "minSharesOut",
+                      "type": "uint256",
+                      "internalType": "uint256"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "stateMutability": "view"
+    },
+    {
+      "type": "event",
+      "name": "GrantCancelled",
+      "inputs": [
+        {
+          "name": "account",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "sessionId",
+          "type": "uint64",
+          "indexed": true,
+          "internalType": "uint64"
+        },
+        {
+          "name": "owner",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "grantId",
+          "type": "bytes32",
+          "indexed": false,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "revision",
+          "type": "uint64",
+          "indexed": false,
+          "internalType": "uint64"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "GrantConfigured",
+      "inputs": [
+        {
+          "name": "account",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "sessionId",
+          "type": "uint64",
+          "indexed": true,
+          "internalType": "uint64"
+        },
+        {
+          "name": "owner",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "grantId",
+          "type": "bytes32",
+          "indexed": false,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "revision",
+          "type": "uint64",
+          "indexed": false,
+          "internalType": "uint64"
+        },
+        {
+          "name": "terms",
+          "type": "tuple",
+          "indexed": false,
+          "internalType": "struct ScopedBuyDelegate.Terms",
+          "components": [
+            {
+              "name": "executor",
+              "type": "address",
+              "internalType": "address"
+            },
+            {
+              "name": "expiresAt",
+              "type": "uint64",
+              "internalType": "uint64"
+            },
+            {
+              "name": "usdgIn",
+              "type": "uint256",
+              "internalType": "uint256"
+            },
+            {
+              "name": "candidates",
+              "type": "tuple[]",
+              "internalType": "struct ScopedBuyDelegate.Candidate[]",
+              "components": [
+                {
+                  "name": "stock",
+                  "type": "address",
+                  "internalType": "address"
+                },
+                {
+                  "name": "poolRef",
+                  "type": "bytes32",
+                  "internalType": "bytes32"
+                },
+                {
+                  "name": "minSharesOut",
+                  "type": "uint256",
+                  "internalType": "uint256"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "event",
+      "name": "GrantConsumed",
+      "inputs": [
+        {
+          "name": "account",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "sessionId",
+          "type": "uint64",
+          "indexed": true,
+          "internalType": "uint64"
+        },
+        {
+          "name": "executor",
+          "type": "address",
+          "indexed": true,
+          "internalType": "address"
+        },
+        {
+          "name": "grantId",
+          "type": "bytes32",
+          "indexed": false,
+          "internalType": "bytes32"
+        },
+        {
+          "name": "choice",
+          "type": "uint8",
+          "indexed": false,
+          "internalType": "uint8"
+        },
+        {
+          "name": "sharesOut",
+          "type": "uint256",
+          "indexed": false,
+          "internalType": "uint256"
+        }
+      ],
+      "anonymous": false
+    },
+    {
+      "type": "error",
+      "name": "AlreadyConsumed",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "Expired",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "InvalidCandidate",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "InvalidTerms",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "NotOwner",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "StaleGrant",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "UnknownAccount",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "WrongAgent",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "WrongChain",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "WrongExecutor",
+      "inputs": []
+    },
+    {
+      "type": "error",
+      "name": "WrongSession",
+      "inputs": []
+    }
+  ]
+}

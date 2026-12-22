@@ -1,0 +1,16 @@
+[profile.default]
+solc = "0.8.35"
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+auto_detect_remappings = false
+libs = []
+allow_paths = ["../contracts"]
+remappings = [
+    "lockout/=../contracts/",
+    "@openzeppelin/contracts/=../contracts/lib/openzeppelin-contracts/contracts/",
+    "forge-std/=../contracts/lib/forge-std/src/"
+]
+
+[fuzz]
+runs = 256
