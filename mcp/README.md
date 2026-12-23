@@ -30,24 +30,24 @@
 
 Use the [live gate probe](https://lockout.exchange/#live), the [hosted read-only MCP](https://lockout.exchange/mcp), or the [JSON verdict example](../examples/verdict-record/) to inspect an order without a wallet, model API key, or gas. The preview shows the first applicable gate at the observed block. For a buy, `"5.0"` is 5 USDG and `"5"` is 5 raw units.
 
-The local package provides seven tools for one lockout account on Robinhood Chain. Configure an agent key to send real `buy` and `sell` transactions with ETH gas. [Check your first seal](https://lockout.exchange/#lock) with USDG, the [$LOCKOUT bond token](https://ponsfamily.com/launchpad/0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA) and ETH on Robinhood Chain (4663). The [first-seal checklist](../README.md#the-seal) links the official addresses.
+The local package provides nine tools for one lockout account on Robinhood Chain. An agent key can send `buy` and `sell` transactions. For [One buy](#one-buy) on v2, a separate executor key adds a tenth tool over stdio. Both routes spend ETH on gas. [Check your first seal](https://lockout.exchange/#lock) with USDG, the [$LOCKOUT bond token](https://ponsfamily.com/launchpad/0xD9902f39FDAB33fc237156F2e5e48D2799Fa7fEA) and ETH on Robinhood Chain (4663). The [first-seal checklist](../README.md#the-seal) links the official addresses.
 
 The [Halmos CI run](https://github.com/lockoutgate/lockout/actions/runs/48533938210) passed seven bounded symbolic checks across 74 paths. Find the protocol on [DefiLlama · 9616](https://defillama.com/protocol/lockout) and [HoodL2](https://hoodl2.com/entity/lockout), its identity at [ERC-8004 #26906](https://erc-8004.quicknode.com/agents/robinhood-mainnet/26906), and the agent procedure on [ClawHub](https://clawhub.ai/lockoutgate/skills/lockout-mcp) and [skills.sh](https://www.skills.sh/lockoutgate/lockout/lockout-mcp).
 
-`lockout-mcp@0.4.5` supports v1 and v2. Set only `LOCKOUT_ACCOUNT` to read a v1 or [v2 account](#v2-accounts) and preview orders. The server checks which factory created the account and uses its Lens.
+`lockout-mcp@0.5.0` supports v1 and v2. Set only `LOCKOUT_ACCOUNT` to read a v1 or [v2 account](#v2-accounts) and preview orders. The server checks which factory created the account and uses its Lens.
 
-- `npx -y lockout-mcp@0.4.5 doctor --account <address>` checks the account, agent, feeds and sealed headroom.
-- `npx -y lockout-mcp@0.4.5 watch <address>` follows session events and prints links to their records.
+- `npx -y lockout-mcp@0.5.0 doctor --account <address>` checks the account, agent, feeds and sealed headroom.
+- `npx -y lockout-mcp@0.5.0 watch <address>` follows session events and prints links to their records.
 
 ```sh
-claude mcp add lockout -e LOCKOUT_ACCOUNT="<account>" -- npx -y lockout-mcp@0.4.5
+claude mcp add lockout -e LOCKOUT_ACCOUNT="<account>" -- npx -y lockout-mcp@0.5.0
 ```
 
 ## Set up
 
-If you already have an account, go to step 3. To trade, add the agent key file to the client settings.
+If you already have an account, go to step 3. For One buy, skip the agent key and follow the [executor steps](#one-buy).
 
-1. **Make the agent's key.** Run `npx -y lockout-mcp@0.4.5 init` to create a local agent key and print client settings and a lock page link with the agent address filled in. You can also use `cast` below. Use a key other than the owner's. The file holds one `0x`-prefixed hex line, readable only by you.
+1. **Make the agent's key.** Run `npx -y lockout-mcp@0.5.0 init` to create a local agent key and print client settings and a lock page link with the agent address filled in. You can also use `cast` below. Use a key other than the owner's. The file holds one `0x`-prefixed hex line, readable only by you.
 
 ```sh
 cast wallet new | awk '$1 == "Private" {print $3}' > agent.key && chmod 600 agent.key
@@ -60,13 +60,13 @@ cast wallet address --private-key "$(cat agent.key)"     # the address the owner
 Claude Code:
 
 ```sh
-claude mcp add lockout -e LOCKOUT_ACCOUNT="<account>" -- npx -y lockout-mcp@0.4.5
+claude mcp add lockout -e LOCKOUT_ACCOUNT="<account>" -- npx -y lockout-mcp@0.5.0
 ```
 
 Claude Desktop and Cursor:
 
 ```json
-{ "mcpServers": { "lockout": { "command": "npx", "args": ["-y", "lockout-mcp@0.4.5"],
+{ "mcpServers": { "lockout": { "command": "npx", "args": ["-y", "lockout-mcp@0.5.0"],
   "env": { "LOCKOUT_ACCOUNT": "<account>" } } } }
 ```
 
@@ -75,18 +75,19 @@ Codex:
 ```toml
 [mcp_servers.lockout]
 command = "npx"
-args = ["-y", "lockout-mcp@0.4.5"]
+args = ["-y", "lockout-mcp@0.5.0"]
 env = { LOCKOUT_ACCOUNT = "<account>" }
 ```
 
 | Setting | Meaning |
 |---|---|
 | `LOCKOUT_ACCOUNT` | Required. On every call the server checks chain 4663, that the factory created the account, and that the Lens reads the same factory. |
-| `LOCKOUT_AGENT_KEY_FILE` | Required to trade. Set it to the absolute path of the agent key file. Leave it empty for reads and previews. |
+| `LOCKOUT_AGENT_KEY_FILE` | Optional. Path to the agent key for `buy` and `sell`. Leave it empty for reads and previews. |
+| `LOCKOUT_EXECUTOR_KEY_FILE` | Optional. Path to the One buy executor key. Enables `scoped_buy_execute` only on local stdio. |
 | `LOCKOUT_FACTORY`, `LOCKOUT_LENS` | Optional. To pin a deployment, set both to a [matching pair](#v2-accounts). Otherwise omit both. |
 | `LOCKOUT_RPC_URL` | Replaces the public endpoint, `https://rpc.mainnet.chain.robinhood.com`. Sell previews read with `eth_simulateV1`, so it must support that. |
-| `LOCKOUT_RPC_FALLBACK` | A second endpoint, tried after the first. |
-| `LOCKOUT_TX_JOURNAL` | A local JSONL file that gets each sent transaction's hash and outcome. A reverted transaction has no logs, so this is where its hash is kept. |
+| `LOCKOUT_RPC_FALLBACK` | A second endpoint for reads. One buy execution uses the primary endpoint throughout. |
+| `LOCKOUT_TX_JOURNAL` | A local JSONL file for transaction hashes and outcomes. Use mode `600`. Keep the hash even when a revert leaves no logs. |
 
 **Claude Code plugin.** The plugin adds the skill and asks for the account address. Leave the key file empty for reads and previews. The server finds the factory and Lens automatically.
 
@@ -95,10 +96,10 @@ env = { LOCKOUT_ACCOUNT = "<account>" }
 /plugin install lockout@lockoutgate
 ```
 
-**Over HTTP.** `lockout-mcp --http` serves the same seven tools over Streamable HTTP at `/mcp`, for an agent that cannot start a local process, such as one in a container or a workflow tool.
+**Over HTTP.** `lockout-mcp --http` serves nine tools at `/mcp` over Streamable HTTP. It supports agent trades and both One buy reads. It never offers `scoped_buy_execute`.
 
 ```sh
-LOCKOUT_ACCOUNT="<account>" npx -y lockout-mcp@0.4.5 --http  # http://127.0.0.1:8787/mcp
+LOCKOUT_ACCOUNT="<account>" npx -y lockout-mcp@0.5.0 --http  # http://127.0.0.1:8787/mcp
 ```
 
 | Setting | Meaning |
@@ -136,13 +137,34 @@ In block 140476331 (2026-12-17 17:18:27 UTC), the v1 factory's 48-hour timelock 
 
 ## One buy
 
+The owner of a v2 account can give an executor one choice among one to three orders. Before sealing, the owner names the executor, fixes one USDG amount and expiry, and sets a token, pool and minimum share amount for each choice. The account’s agent is the [shared delegate](https://robin.etherscan.io/address/0xbF3E441f45BC29cf946052fD3FC574F9e1538c7b). The executor can pick one order or pass. It cannot change the terms, sell, approve spending or move funds out.
+
+The buy uses the account’s cash, open cost and trade allowance. Losses across the whole account can close buys for the owner too. The owner can cancel or replace the grant before sealing and clear the agent during the session.
+
+1. Call `scoped_buy_status` with `{}` locally. It reads the sealed session, or the next session before sealing. Pass `{"sessionId":"1"}` for a particular session. Check the owner, executor, revision, ordered candidates and `available`. A past session keeps its own terms and result. `accountState` describes the account at the reported block.
+2. Copy `sessionId` and `grantId` from that result. Pick a listed `choice` starting at 0. Compare `usdgIn` in raw USDG units (6 decimals) and `minSharesOut` in raw share units (18 decimals). The order must land before both `expiresAt` and the bell (`unlockAt`).
+3. Call `scoped_buy_preview` with `{"sessionId":"1","grantId":"<grantId>","choice":0}`, replacing the values with your selection. Check `simulated`, `expectedSharesOut` and `wouldConsume`. A preview sends nothing. If the read fails, recheck the grant before deciding.
+4. To submit, add `LOCKOUT_EXECUTOR_KEY_FILE` to the local stdio settings. Use a private file (mode `600`) with one `0x`-prefixed line of 64 hex digits for the named executor. Fund that address with ETH. Only after a `BUY` preview and explicit approval, call `scoped_buy_execute` with the same three fields. It checks again before signing and refuses a predicted revert or zero fill.
+
+For keyless reads at `https://lockout.exchange/mcp`, add `"account":"<v2 address>"` to both inputs. The same fields work as query parameters on `GET /api/v1/scoped-buy/status` and `GET /api/v1/scoped-buy/preview`. Keep keys local.
+
+| Execution result | What to check |
+|---|---|
+| `NOT_SENT` | No submission. Check the reason before making another decision. |
+| `EXECUTED` | The grant was used. Check `sharesOut`, `usdgPaid` and whether the buy halted the account. |
+| `HALT_LATCHED` | Conditions changed. Gate 05 halted buys and used the grant for zero shares. |
+| `REVERTED` | This transaction used gas and rolled back. It did not consume the grant. Read status again. |
+| `UNCONFIRMED` | Keep `txHash`. Check the transaction, receipt and grant before taking any further action. Never resend automatically. |
+
+## Agent buy
+
 <p align="center">
   <img src="../.github/readme/fig3-mcp-buy-npm.svg" width="880" alt="FIG. 3. What one buy through lockout-mcp does. On your machine, preview_buy reads Lens.previewBuy and the account's simulateBuy at one block, and goes no further if they disagree. buy checks chain 4663, factory.isAccount and lens.factory(), checks that the key is agent() and not owner(), previews again at the head block, estimates gas, signs with chain id 4663, writes submitting to LOCKOUT_TX_JOURNAL and calls eth_sendRawTransaction. On Robinhood Chain, LockoutAccount.buy runs. Its receipt comes back one of three ways: EXECUTED, status 1 with BuyExecuted; REJECTED_HALT_LATCHED, status 1 with LockoutTriggered and no fill at gate 05, after which the account is halted; REJECTED_REVERT, status 0, with the gate and error taken from replaying the order one block earlier. The server reads the receipt for up to 30 seconds and replies with the outcome, the gate, the error, the hash and whether the preview matched.">
 </p>
 
 <sub>FIG. 3. `buy`, from `src/tools/trade.ts`, `src/tools/preview.ts` and `src/verdict.ts`. A diagram of the steps; it shows no amounts.</sub>
 
-Check `preview_buy` or `preview_sell` before calling `buy` or `sell`. On `REJECTED_REVERT` or `REJECTED_HALT_LATCHED`, report the gate, error, or latch reason the preview provides and end the attempt without sending. Submit that order only if the user explicitly requests a mined rejection receipt or an onchain `LockoutTriggered` record and accepts the ETH gas cost. The local tools can send a transaction when called, including when their internal preview predicts rejection. The reply carries that `prediction` and whether the receipt agrees with it (`predictionMatched`).
+Check `preview_buy` or `preview_sell` before calling `buy` or `sell`. On `REJECTED_REVERT` or `REJECTED_HALT_LATCHED`, report the gate, error, or latch reason the preview provides and end the attempt without sending. Submit that order only if the user explicitly requests a mined rejection receipt or an onchain `LockoutTriggered` record and accepts the ETH gas cost. The local `buy` and `sell` tools can send a transaction even when their internal preview predicts rejection. The reply carries that `prediction` and whether the receipt agrees with it (`predictionMatched`).
 
 ## Tools
 
@@ -155,6 +177,11 @@ Check `preview_buy` or `preview_sell` before calling `buy` or `sell`. On `REJECT
 | `preview_sell` | `stock`, `sharesIn`, `poolRef`?, `minUsdgOut`? | The account's verdict on one sell, with no transaction |
 | `buy` | as `preview_buy`, address only | The buy sent with the agent key, and its verdict from the receipt |
 | `sell` | as `preview_sell`, address only | The sell sent with the agent key, and its verdict from the receipt |
+| `scoped_buy_status` | `sessionId`? | One v2 grant, its choices and whether it is available |
+| `scoped_buy_preview` | `sessionId`, `grantId`, `choice` | The simulated result of that choice |
+| `scoped_buy_execute` | as `scoped_buy_preview` | One submission with the executor key on local stdio, or a refusal |
+
+For ordinary agent orders:
 
 - Quote and preview with a token address or unique listed ticker. Verify the returned `stock` address before using it to sign.
 - Amounts are strings. `"25"` means 25 raw units. Both `"25.0"` and `"25000000"` mean 25 USDG.
@@ -163,7 +190,7 @@ Check `preview_buy` or `preview_sell` before calling `buy` or `sell`. On `REJECT
 - Without `poolRef`, the passing pool with the highest output is used; if none passes, the first listed pool.
 - Without a minimum, it comes from the preview and the session's `maxSlippageBps`, at least one raw unit.
 
-## Reading a result
+## Reading an agent trade result
 
 | `outcome` | Receipt | What it means |
 |---|---|---|
@@ -182,7 +209,7 @@ When the server cannot get that far, the tool returns an error and no verdict:
 | `Lens and account simulation disagree` | The two reads gave different answers at one block. Nothing was sent; read again. |
 | `Transaction receipt was unavailable within 30 seconds` | The reply carries `txHash`. Look it up before sending anything new. |
 
-## What this key cannot do
+## What the agent key cannot do
 
 <p align="center">
   <img src="../.github/readme/fig2-who-npm.svg" width="880" alt="FIG. 2. Who can move what in one account. In the middle, LockoutAccount, a clone per owner, holding tracked USDG, tracked stock tokens and the bond in $LOCKOUT, under rules that only tighten. The owner calls seal, tighten, manualHalt, setAgent, depositUsdg, buy and sell, and is the only account paid out: withdraw, sweep, emergencyWithdraw, and the bond on release. The agent key calls buy and sell; anything else reverts with NotOwner(). Anyone calls tripIfBreached, and release after the bell. Tokens move out only in swaps with the listed pools, to the owner, or as a burned bond. The account reads Chainlink feeds and the factory live. The factory owner lists stocks, pools and feeds and sets the bond floor. The Lens only reads and previews.">

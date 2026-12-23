@@ -7,9 +7,11 @@ import { accountStatus, markets } from './tools/read.js';
 import { orderAmounts, readOrder } from './tools/preview.js';
 import { addressPattern, invalidStock, readStockPattern, stockDescription } from './tools/stock.js';
 import type { makeTrader } from './tools/trade.js';
+import { descriptions, grantPattern, previewGrant, scopedStatus, sessionPattern, uint64 } from './tools/scoped.js';
+import { SubmissionError } from './tools/scoped-execute.js';
 
-export function buildServer(trade: ReturnType<typeof makeTrader>): McpServer {
-  const server = new McpServer({ name: 'lockout-mcp', version: '0.4.5' });
+export function buildServer(trade: ReturnType<typeof makeTrader>, executorFile?: string): McpServer {
+  const server = new McpServer({ name: 'lockout-mcp', version: '0.5.0' });
   const stock = z.string().regex(readStockPattern, invalidStock).describe(stockDescription);
   const signedStock = z.string().regex(addressPattern, 'Use the 0x token address from the preview.')
     .refine((value) => isAddress(value), 'Expected a valid token address.')
@@ -27,14 +29,17 @@ export function buildServer(trade: ReturnType<typeof makeTrader>): McpServer {
     ({ title, readOnlyHint, destructiveHint: !readOnlyHint, idempotentHint: readOnlyHint, openWorldHint: true });
   const outcomes = 'Returns EXECUTED, REJECTED_HALT_LATCHED, or REJECTED_REVERT with amounts and any gate or latch reason.';
 
-  async function reply(operation: (chain: Chain) => Promise<unknown>) {
+  async function reply(operation: (chain: Chain) => Promise<unknown>, scopedSend = false) {
     try {
       const value = jsonValue(await operation(new Chain(configuration()))) as Record<string, unknown>;
       return { structuredContent: value, content: [{ type: 'text' as const, text: JSON.stringify(value) }] };
     } catch (error) {
-      const value = error instanceof ToolError
+      const failure = error instanceof ToolError
         ? { error: error.message, ...(error.txHash ? { txHash: error.txHash } : {}) }
         : { error: 'Could not complete the request' };
+      const submitted = error instanceof SubmissionError ? error.submitted : false;
+      const value = scopedSend ? { ...failure, submitted, confirmed: false,
+        outcome: submitted === false ? 'NOT_SENT' : 'UNCONFIRMED' } : failure;
       return { isError: true, structuredContent: value, content: [{ type: 'text' as const, text: JSON.stringify(value) }] };
     }
   }
@@ -76,5 +81,23 @@ export function buildServer(trade: ReturnType<typeof makeTrader>): McpServer {
     inputSchema: { ...sellInput, stock: signedStock }, annotations: annotations('Submit a sell', false),
   },
     (input) => reply((chain) => trade(chain, 'sell', { stock: getAddress(input.stock), ...orderAmounts('sell', input) })));
+
+  const sessionId = z.string().regex(sessionPattern).refine(uint64, 'Expected a positive uint64 session ID');
+  const selection = z.strictObject({
+    sessionId: sessionId.describe(descriptions.session),
+    grantId: z.string().regex(grantPattern).describe(descriptions.grant),
+    choice: z.number().int().min(0).max(2).describe(descriptions.choice),
+  });
+  server.registerTool('scoped_buy_status', {
+    description: descriptions.status, annotations: annotations('Read a One buy grant'),
+    inputSchema: z.strictObject({ sessionId: sessionId.optional().describe(descriptions.optionalSession) }),
+  }, (input) => reply(chain => scopedStatus(chain, input.sessionId)));
+  server.registerTool('scoped_buy_preview', {
+    description: descriptions.preview, annotations: annotations('Preview a One buy choice'), inputSchema: selection,
+  }, (input) => reply(async chain => (await previewGrant(chain, input)).prediction));
+  if (executorFile?.trim()) server.registerTool('scoped_buy_execute', {
+    description: 'Submit one approved v2 choice with the local executor key. Spends ETH on gas. A gate 05 halt can consume the grant for zero shares. Check the hash before any further action.',
+    annotations: annotations('Submit a One buy choice', false), inputSchema: selection,
+  }, (input) => reply(chain => trade.scoped(chain, input, executorFile), true));
   return server;
 }

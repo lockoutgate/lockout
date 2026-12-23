@@ -220,7 +220,8 @@ test('stdio tools cover rising fees, bounded submission and receipt recovery, an
   try {
     await cli.connect(transport);
     const listed = (await cli.listTools()).tools;
-    assert.deepEqual(listed.map((tool) => tool.name).sort(), Object.keys(input).sort());
+    assert.deepEqual(listed.slice(0, 7).map((tool) => tool.name).sort(), Object.keys(input).sort());
+    assert.deepEqual(listed.slice(7).map(t => t.name), ['scoped_buy_status', 'scoped_buy_preview']);
     for (const { name, description, annotations, inputSchema } of listed) {
       const writable = name === 'buy' || name === 'sell';
       assert(description?.trim().length >= 40, name);

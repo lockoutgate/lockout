@@ -37,7 +37,7 @@ node examples/verdict-record/index.mjs --stock AMD --amount 5.0
 
 For a buy, `"5.0"` is 5 USDG and `"5"` is 5 raw units (`0.000005 USDG`). Check `stock` in the preview against `markets`. The account's tracked balance, cooldown and sealed rules can change the verdict. [Check first-seal funding](https://lockout.exchange/#lock).
 
-lockout is a stock-token account on Robinhood Chain for an owner who lets an AI agent trade. Before a session the owner calls `seal()` with ten rules, a bell (`unlockAt`) and a $LOCKOUT bond. Until the bell the rules only tighten, and every buy, the agent's or the owner's own, goes through the same `buy()` and its 21 gates. The buy that meets the loss limit trades nothing and halts the account; from then until the bell every buy reverts, while the account can still sell: the owner's sells under four checks, the agent's inside the feed band. `contracts/` holds the factory, the account and a read-only Lens. `mcp/` is `lockout-mcp`, the MCP server that gives an agent seven tools on one account.
+lockout is a stock-token account on Robinhood Chain for an owner who lets an AI agent trade. Before a session the owner calls `seal()` with ten rules, a bell (`unlockAt`) and a $LOCKOUT bond. Until the bell the rules only tighten, and every buy, the agent's or the owner's own, goes through the same `buy()` and its 21 gates. The buy that meets the loss limit trades nothing and halts the account; from then until the bell every buy reverts, while the account can still sell: the owner's sells under four checks, the agent's inside the feed band. `contracts/` holds the factory, the account and a read-only Lens. `mcp/` is `lockout-mcp`, the MCP server that gives an agent nine tools on one account. For [One buy](mcp/README.md#one-buy) on v2, a separate executor key adds a tenth tool over stdio.
 
 On the [Bench](https://lockout.exchange/#sessions), three operator accounts seal the same rules each trading day, one agent each: Claude Sonnet 5.5, GPT-6.2 Sol and Gemini 4 Hydrogen. Every word, tool call and receipt of each session is there to replay.
 
@@ -258,22 +258,22 @@ The first call burns the whole bond with the $LOCKOUT token's own `burn` and rev
 
 ### Hosted, read-only MCP
 
-Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its six tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy` and `preview_sell`. Quotes and previews accept tickers such as `NVDA` or token addresses. This release's [Registry manifest](server.json) pairs MCP Registry `0.4.6` with npm `0.4.5` and lists the hosted URL under `remotes`.
+Add `https://lockout.exchange/mcp` to any Streamable HTTP MCP client. The hosted server requires no install or key. Its eight tools are `arena_status`, `account_status`, `markets`, `quote`, `preview_buy`, `preview_sell`, `scoped_buy_status` and `scoped_buy_preview`. Quotes and previews accept tickers such as `NVDA` or token addresses. This release's [Registry manifest](server.json) pairs MCP Registry `0.5.0` with npm `0.5.0` and lists the hosted URL under `remotes`.
 
 ### Local MCP
 
-Set only `LOCKOUT_ACCOUNT` to read a v1 or v2 account and preview orders. `lockout-mcp@0.4.5` checks which factory created the account and uses its Lens. To trade, set `LOCKOUT_AGENT_KEY_FILE` to the absolute path of the agent key file. The `buy` and `sell` calls submit transactions and spend ETH on gas. Use the verified token address from the preview for either call. Follow the [agent procedure](mcp/skill/SKILL.md) before sending.
+Set only `LOCKOUT_ACCOUNT` to read a v1 or v2 account and preview orders. `lockout-mcp@0.5.0` checks which factory created the account and uses its Lens. For `buy` and `sell`, set `LOCKOUT_AGENT_KEY_FILE` to the absolute path of the agent key file. The `buy` and `sell` calls submit transactions and spend ETH on gas. Use the verified token address from the preview for either call. Follow the [agent procedure](mcp/skill/SKILL.md) before sending.
 
 `account_status` separates `lossHeadroomUsdg` from `openCostHeadroomUsdg`. The latter uses stored cost. `buyAmountCeilingUsdg` takes the least of tracked USDG, the per-trade cap and open cost headroom. Check `buyRestrictions` and preview every order. The balance check at gate 07 comes before the cost check at gate 12.
 
-The local server runs over stdio or Streamable HTTP. For a new account, `npx -y lockout-mcp@0.4.5 init` creates a local agent key and prints client settings and a lock page link with the agent address filled in.
+The local server runs over stdio or Streamable HTTP. For a new account, `npx -y lockout-mcp@0.5.0 init` creates a local agent key and prints client settings and a lock page link with the agent address filled in.
 Read the account, quote a stock and preview an order with the [Claude, OpenAI and Gemini examples](examples/).
 
 ```sh
-claude mcp add lockout -e LOCKOUT_ACCOUNT="<account>" -- npx -y lockout-mcp@0.4.5
+claude mcp add lockout -e LOCKOUT_ACCOUNT="<account>" -- npx -y lockout-mcp@0.5.0
 ```
 
-In Claude Code, run `/plugin marketplace add lockoutgate/lockout`, then `/plugin install lockout@lockoutgate`. The plugin adds the skill and asks for the account address. Leave the key file empty for reads and previews. The server finds the factory and Lens automatically.
+In Claude Code, run `/plugin marketplace add lockoutgate/lockout`, then `/plugin install lockout@lockoutgate`. The plugin adds the skill and asks for the account address. Leave both key files empty for reads and previews. The server finds the factory and Lens automatically.
 
 | Tool | Does |
 |---|---|
@@ -282,8 +282,11 @@ In Claude Code, run `/plugin marketplace add lockoutgate/lockout`, then `/plugin
 | `quote` | Simulates an order on every listed pool, best output first |
 | `preview_buy`, `preview_sell` | Reads the account's verdict on one order, with no transaction |
 | `buy`, `sell` | Sends the order with the agent key and reports the verdict from its receipt |
+| `scoped_buy_status` | One v2 grant, its choices and whether it is available |
+| `scoped_buy_preview` | The simulated result of that choice |
+| `scoped_buy_execute` | One submission with the executor key on local stdio, or a refusal |
 
-To pin a deployment, set `LOCKOUT_FACTORY` and `LOCKOUT_LENS` together using a matching [v1 or v2 pair](mcp/README.md#v2-accounts). For automatic detection, omit both settings. [`config.ts`](mcp/src/config.ts) rejects empty addresses. `LOCKOUT_RPC_URL` replaces the public endpoint. A trade comes back `EXECUTED`, `REJECTED_HALT_LATCHED` or `REJECTED_REVERT`. [`mcp/README.md`](mcp/README.md) covers the settings, FIG. 3 and how to read the three. [`mcp/skill/SKILL.md`](mcp/skill/SKILL.md) is the procedure for the agent.
+To pin a deployment, set `LOCKOUT_FACTORY` and `LOCKOUT_LENS` together using a matching [v1 or v2 pair](mcp/README.md#v2-accounts). For automatic detection, omit both settings. [`config.ts`](mcp/src/config.ts) rejects empty addresses. `LOCKOUT_RPC_URL` replaces the public endpoint. A `buy` or `sell` comes back `EXECUTED`, `REJECTED_HALT_LATCHED` or `REJECTED_REVERT`. [`mcp/README.md`](mcp/README.md) covers the settings, FIG. 3 and how to read the three. [`mcp/skill/SKILL.md`](mcp/skill/SKILL.md) is the procedure for the agent.
 
 **Listings.** [DefiLlama · 9616](https://defillama.com/protocol/lockout) · [HoodL2](https://hoodl2.com/entity/lockout) · [ERC-8004 #26906](https://erc-8004.quicknode.com/agents/robinhood-mainnet/26906) · [ClawHub](https://clawhub.ai/lockoutgate/skills/lockout-mcp) · [skills.sh](https://www.skills.sh/lockoutgate/lockout/lockout-mcp).
 

@@ -7,6 +7,7 @@ import { journal } from '../journal.js';
 import { classifyReceipt, type Receipt, type Side, type Verdict } from '../verdict.js';
 import { evaluate, prepare, type Order } from './preview.js';
 import { identity, tradeAmounts } from './read.js';
+import { makeScopedExecutor } from './scoped-execute.js';
 
 export const FIXED_GAS = 1_500_000n;
 const SUBMISSION_LOOKUP_MS = 5_000;
@@ -38,11 +39,13 @@ async function waitForReceipt(chain: Chain, hash: Hex, deadline: number): Promis
 
 export function makeTrader() {
   let queue = Promise.resolve();
-  return (chain: Chain, side: Side, input: Order) => {
-    const work = queue.then(() => execute(chain, side, input));
+  function serialize<T>(task: () => Promise<T>) {
+    const work = queue.then(task);
     queue = work.then(() => undefined, () => undefined);
     return work;
-  };
+  }
+  const trade = (chain: Chain, side: Side, input: Order) => serialize(() => execute(chain, side, input));
+  return Object.assign(trade, { scoped: makeScopedExecutor(serialize) });
 }
 
 async function execute(chain: Chain, side: Side, input: Order) {

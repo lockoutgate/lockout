@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { buildServer } from './mcp-server.js';
+import { ambiguousScopedCall } from './tools/scoped-input.js';
 import type { makeTrader } from './tools/trade.js';
 
 type Trade = ReturnType<typeof makeTrader>;
@@ -74,7 +75,11 @@ export async function serveHttp({ host, port, env, trade }: HttpOptions) {
         return reject(res, 413, 'Request body exceeds 1 MiB');
       }
       let parsed: unknown;
-      try { parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+      try {
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        parsed = JSON.parse(text);
+        if (ambiguousRequest(text, parsed)) return reject(res, 400, 'Invalid or duplicate One buy argument', -32602);
+      }
       catch { return reject(res, 400, 'Parse error', -32700); }
       if (res.destroyed) return;
 
@@ -135,4 +140,21 @@ export async function httpCli(args: string[], env: Environment, trade: Trade) {
     console.error(error instanceof HttpConfigError ? error.message : 'Could not start HTTP server');
     return error instanceof HttpConfigError ? 2 : 1;
   }
+}
+
+// The HTTP transport also accepts batches. Give each message its own raw
+// spelling so an unrelated call cannot hide or change its selection.
+function ambiguousRequest(text: string, parsed: unknown) {
+  if (!Array.isArray(parsed)) return ambiguousScopedCall(text, parsed);
+  // Leave malformed envelopes to the SDK, which rejects the whole batch.
+  if (!parsed.every(item => item && typeof item === 'object' && !Array.isArray(item))) return false;
+  let start = 0, depth = 0, index = 0;
+  for (const token of text.matchAll(/"(?:\\.|[^"\\])*"|[{}]/g)) {
+    if (token[0] === '{') {
+      if (depth++ === 0) start = token.index!;
+    } else if (token[0] === '}' && --depth === 0) {
+      if (ambiguousScopedCall(text.slice(start, token.index! + 1), parsed[index++])) return true;
+    }
+  }
+  return false;
 }

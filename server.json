@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.lockoutgate/lockout-mcp",
   "description": "Read, preview and trade Robinhood Chain stock tokens through one lockout account.",
-  "version": "0.4.6",
+  "version": "0.5.0",
   "repository": {
     "url": "https://github.com/lockoutgate/lockout",
     "source": "github",
@@ -12,7 +12,7 @@
     {
       "registryType": "npm",
       "identifier": "lockout-mcp",
-      "version": "0.4.5",
+      "version": "0.5.0",
       "transport": { "type": "stdio" },
       "environmentVariables": [
         {
@@ -22,7 +22,13 @@
         },
         {
           "name": "LOCKOUT_AGENT_KEY_FILE",
-          "description": "Absolute path to the local agent key file, needed only to trade.",
+          "description": "Path to the agent key file. Needed only for buy and sell.",
+          "format": "filepath",
+          "isRequired": false
+        },
+        {
+          "name": "LOCKOUT_EXECUTOR_KEY_FILE",
+          "description": "Path to the separate executor key for scoped_buy_execute on local stdio only.",
           "format": "filepath",
           "isRequired": false
         }

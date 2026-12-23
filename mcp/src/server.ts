@@ -2,6 +2,7 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { buildServer } from './mcp-server.js';
 import { makeTrader } from './tools/trade.js';
+import { checkedStdin } from './stdio.js';
 
 const trade = makeTrader();
 
@@ -25,5 +26,5 @@ if (command === 'init') {
     '       lockout-mcp --http [--host 127.0.0.1] [--port 8787]   Serve the tools over Streamable HTTP',
     '       lockout-mcp   Start the stdio server'].join('\n'));
 } else {
-  await buildServer(trade).connect(new StdioServerTransport());
+  await buildServer(trade, process.env.LOCKOUT_EXECUTOR_KEY_FILE).connect(new StdioServerTransport(checkedStdin()));
 }

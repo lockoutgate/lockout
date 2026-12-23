@@ -1,6 +1,6 @@
 {
   "name": "lockout",
-  "version": "0.4.5",
+  "version": "0.5.0",
   "description": "Read, preview and trade Robinhood Chain stock tokens through one lockout account.",
   "author": { "name": "lockoutgate", "url": "https://github.com/lockoutgate" },
   "repository": "https://github.com/lockoutgate/lockout",
@@ -17,7 +17,14 @@
     "agent_key_file": {
       "type": "file",
       "title": "Agent key file",
-      "description": "Absolute path of the agent key file. Leave it empty to use only the read and preview tools.",
+      "description": "Path to the agent key file. Needed only for buy and sell.",
+      "required": false,
+      "default": ""
+    },
+    "executor_key_file": {
+      "type": "file",
+      "title": "One buy executor key file",
+      "description": "Path to the separate executor key for scoped_buy_execute on local stdio only.",
       "required": false,
       "default": ""
     }
@@ -25,10 +32,11 @@
   "mcpServers": {
     "lockout": {
       "command": "npx",
-      "args": ["-y", "lockout-mcp@0.4.5"],
+      "args": ["-y", "lockout-mcp@0.5.0"],
       "env": {
         "LOCKOUT_ACCOUNT": "${user_config.account}",
-        "LOCKOUT_AGENT_KEY_FILE": "${user_config.agent_key_file}"
+        "LOCKOUT_AGENT_KEY_FILE": "${user_config.agent_key_file}",
+        "LOCKOUT_EXECUTOR_KEY_FILE": "${user_config.executor_key_file}"
       }
     }
   }
