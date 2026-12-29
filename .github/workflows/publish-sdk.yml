@@ -1,0 +1,226 @@
+name: Publish SDK
+
+'on':
+  push:
+    tags: ['sdk-v*']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: publish-sdk-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'lockoutgate/lockout' && github.event.repository.fork == false &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'push' && github.ref_type == 'tag' &&
+        github.event.created && !github.event.deleted && !github.event.forced && github.run_attempt == '1'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /sdk/typescript/
+            /sdk/python/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11.8'
+      - name: Check package names, versions and event
+        run: |
+          python -I - <<'PY'
+          import json, os, tomllib
+          from pathlib import Path
+          js = json.loads(Path('sdk/typescript/package.json').read_bytes())
+          py = tomllib.loads(Path('sdk/python/pyproject.toml').read_text())['project']
+          if (js['name'], py['name']) != ('lockout-sdk', 'lockout-guard'):
+              raise SystemExit('Incorrect SDK package name')
+          if js['version'] != py['version'] or js['version'] != '0.1.0':
+              raise SystemExit('Incorrect SDK version')
+          env = os.environ
+          event = json.loads(Path(env['GITHUB_EVENT_PATH']).read_bytes())
+          repo = event['repository']
+          if not (env['GITHUB_REPOSITORY'] == repo['full_name'] == 'lockoutgate/lockout' and repo['fork'] is False):
+              raise SystemExit('Incorrect repository')
+          if env['GITHUB_EVENT_NAME'] == 'push':
+              if not (env['GITHUB_REF_TYPE'] == 'tag' and env['GITHUB_RUN_ATTEMPT'] == '1'
+                      and env['GITHUB_REF'] == event['ref'] == 'refs/tags/sdk-v' + js['version']
+                      and event['created'] is True and event['deleted'] is False and event['forced'] is False):
+                  raise SystemExit('Expected the first push of the exact SDK tag')
+          elif env['GITHUB_EVENT_NAME'] != 'workflow_dispatch':
+              raise SystemExit('Unsupported event')
+          PY
+          mkdir out out/npm out/pypi
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.13.1'
+          package-manager-cache: false
+      - name: Build and test lockout-sdk
+        working-directory: sdk/typescript
+        run: |
+          set -euo pipefail
+          test "$(pwd -P)" = "$GITHUB_WORKSPACE/sdk/typescript"
+          test -f package.json
+          test "$(npm --prefix "$PWD" prefix)" = "$PWD"
+          test "$(npm --prefix "$PWD" root)" = "$PWD/node_modules"
+          test "$(npm --prefix "$PWD" --version)" = 11.20.0
+          umask 022
+          chmod 0644 package.json README.md
+          npm --prefix "$PWD" install --ignore-scripts --package-lock=false --include=dev
+          npm --prefix "$PWD" run build
+          npm --prefix "$PWD" test
+          npm --prefix "$PWD" pack --ignore-scripts --pack-destination "$GITHUB_WORKSPACE/out/npm"
+      - name: Build and test lockout-guard
+        working-directory: sdk/python
+        env:
+          SOURCE_DATE_EPOCH: '1798416000'
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/core"
+          source "$RUNNER_TEMP/core/bin/activate"
+          python -m pip install build==1.6.1 hatchling==1.33.0
+          python -m build --no-isolation --outdir "$GITHUB_WORKSPACE/out/pypi"
+          python -m pip install "$GITHUB_WORKSPACE/out/pypi/lockout_guard-0.1.0-py3-none-any.whl"
+          python -m pip check
+          python -m unittest discover -s tests -v
+      - name: Check all three archives
+        env:
+          TARGETS: npm pypi
+        run: &verify |
+          python3 -I - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          approved = {
+              'npm': {
+                  'lockout-sdk-0.1.0.tgz': '5e4cf592a8fce38fcc4edc3f056a7bdfbe7113e5a9365759e223cf057710190e',
+              },
+              'pypi': {
+                  'lockout_guard-0.1.0-py3-none-any.whl': '5614aff03261a6fbdc166da25e6f9270b30c83c4271c938e15619267981552f7',
+                  'lockout_guard-0.1.0.tar.gz': '207e39a6b5b45573500fe92afb1855038b0fdf8e13f9c6fcd9a6c205654ac434',
+              },
+          }
+          targets = os.environ['TARGETS'].split()
+          root = Path('out')
+          if not targets or root.is_symlink() or {p.name for p in root.iterdir()} != set(targets):
+              raise SystemExit('Unexpected distribution directories')
+          for target in targets:
+              folder, files = root / target, approved[target]
+              if folder.is_symlink() or {p.name for p in folder.iterdir()} != set(files):
+                  raise SystemExit('Unexpected distribution files')
+              for name, digest in files.items():
+                  path = folder / name
+                  if path.is_symlink() or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                      raise SystemExit('Distribution verification failed')
+                  print(digest, name)
+          PY
+      - name: Require both versions to be unused
+        if: &release >-
+          github.event_name == 'push' && github.repository == 'lockoutgate/lockout' &&
+          github.event.repository.fork == false && github.ref_type == 'tag' &&
+          github.ref == 'refs/tags/sdk-v0.1.0' && github.event.created &&
+          !github.event.deleted && !github.event.forced && github.run_attempt == '1'
+        run: |
+          set -euo pipefail
+          for url in https://registry.npmjs.org/lockout-sdk/0.1.0 https://pypi.org/pypi/lockout-guard/0.1.0/json; do
+            status=$(curl -q -4 --silent --show-error --connect-timeout 8 --max-time 20 -o /dev/null -w '%{http_code}' "$url")
+            test "$status" = 404
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: *release
+        with:
+          name: sdk-npm
+          path: out/npm/lockout-sdk-0.1.0.tgz
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: *release
+        with:
+          name: sdk-pypi
+          path: |
+            out/pypi/lockout_guard-0.1.0-py3-none-any.whl
+            out/pypi/lockout_guard-0.1.0.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  npm:
+    needs: build
+    if: *release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-npm
+          path: out/npm
+          digest-mismatch: error
+      - name: Check npm archive
+        env:
+          TARGETS: npm
+        run: *verify
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.24.0'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Check the isolated npm directory
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/sdk-npm"
+          cd "$RUNNER_TEMP/sdk-npm"
+          printf '%s\n' '{"private":true}' >package.json
+          test "$(pwd -P)" = "$RUNNER_TEMP/sdk-npm"
+          test -f package.json
+          test "$(npm --prefix "$PWD" prefix)" = "$PWD"
+          test "$(npm --prefix "$PWD" root)" = "$PWD/node_modules"
+          test "$(npm --prefix "$PWD" --version)" = 10.9.9
+      - name: Publish lockout-sdk with provenance
+        working-directory: ${{ runner.temp }}/sdk-npm
+        timeout-minutes: 3
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$NODE_AUTH_TOKEN" =~ ^[^[:space:]]+$ ]]
+          npm --prefix "$PWD" publish "$GITHUB_WORKSPACE/out/npm/lockout-sdk-0.1.0.tgz" \
+            --ignore-scripts --provenance --access public --registry=https://registry.npmjs.org \
+            --fetch-retries=0 --fetch-timeout=30000 --logs-max=0 --loglevel=silent </dev/null >/dev/null 2>&1
+
+  pypi:
+    needs: build
+    if: *release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-pypi
+          path: out/pypi
+          digest-mismatch: error
+      - name: Check Python distributions
+        env:
+          TARGETS: pypi
+        run: *verify
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        timeout-minutes: 4
+        with:
+          packages-dir: out/pypi
+          verify-metadata: true
+          skip-existing: false
+          attestations: false
+          verbose: false

@@ -1,0 +1,45 @@
+{
+  "name": "lockout-sdk",
+  "version": "0.1.0",
+  "description": "Check a lockout v2 buy and execute one owner-approved choice from a local Node.js process.",
+  "homepage": "https://lockout.exchange",
+  "repository": { "type": "git", "url": "https://github.com/lockoutgate/lockout.git", "directory": "sdk/typescript" },
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "sideEffects": false,
+  "files": ["dist", "README.md"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./ai": { "types": "./dist/ai.d.ts", "import": "./dist/ai.js" },
+    "./openai": { "types": "./dist/openai.d.ts", "import": "./dist/openai.js" },
+    "./eliza": { "types": "./dist/eliza.d.ts", "import": "./dist/eliza.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": { "viem": "^2.58.15" },
+  "peerDependencies": {
+    "ai": "^7.1.21",
+    "@openai/agents": "^0.25.0",
+    "@elizaos/core": "^2.0.5",
+    "zod": "^4.6.7"
+  },
+  "peerDependenciesMeta": {
+    "ai": { "optional": true },
+    "@openai/agents": { "optional": true },
+    "@elizaos/core": { "optional": true },
+    "zod": { "optional": true }
+  },
+  "devDependencies": {
+    "@elizaos/core": "2.0.5",
+    "@openai/agents": "0.25.0",
+    "@types/node": "22.20.8",
+    "ai": "7.1.21",
+    "typescript": "7.1.2",
+    "zod": "4.6.7"
+  }
+}
